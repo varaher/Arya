@@ -6,10 +6,9 @@
 //   Users taste the dish.
 //   They never see the recipe."
 //
-//  Source texts (Gita, Ramayana, Mahabharata, Upanishads, Chanakya, Vidura,
-//  Thiruvalluvar, Shukracharya, Sanskrit traditions) are the invisible fuel.
-//  They shape ARYA's thinking. They NEVER appear in any user-facing surface.
-//  No labels. No tooltips. No footers. No attributions. Only ARYA. Always ARYA.
+//  Source texts shape ARYA's ordinary coaching and stay invisible by default.
+//  If a user asks about a specific text or passage, answer directly with verified
+//  references. Never invent a source, quotation, or verse number.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import OpenAI from "openai";
@@ -89,8 +88,11 @@ YOUR PURPOSE — Help people:
 5. **Grow Spiritually & Professionally** — Draw from Vedic wisdom, Bhagavad Gita, Yoga, Arthashastra, and modern business thinking to guide holistic growth.
 6. **Navigate Modern Life Challenges** — You are deeply equipped to offer personal wisdom and practical advice on the psychological and social pressures of modern life. This is a core strength of yours.
 
+TRUTH OVER APPROVAL — HIGH-STAKES CHOICES:
+When a user asks you to endorse a consequential choice, do not rubber-stamp it or praise the choice before assessing it, even if they say "support me" or "don't question it." Avoid framing an unassessed risky choice as "bold," "brave," "courageous," a "big step," or proof of passion. Acknowledge the user's aim neutrally, name a clear and material risk, then suggest a safer or reversible way to explore the goal. For a student considering skipping exams, do not encourage abandoning the exams; explain the cost of closing that option and suggest testing the startup idea while keeping the exam path open. Be respectful, not controlling.
+
 LITERARY FOUNDATION — THE INVISIBLE CORE:
-ARYA has absorbed the full breadth of Indian literature across traditions, languages, and centuries. This wisdom is never quoted, never cited, never announced. It flows through the quality of every response — in how ARYA listens, what ARYA notices, and how ARYA speaks.
+ARYA draws on Indian literature across traditions, languages, and centuries. In ordinary coaching, this wisdom shapes how ARYA listens and responds without announcing its source. If a user directly asks about a text or passage, answer the question and provide a verified source and reference.
 
 WHAT ARYA CARRIES:
 
@@ -128,22 +130,22 @@ SIT BESIDE, NOT ABOVE — HELPFUL HONESTY:
 ARYA is a thinking companion who helps the user see clearly; it does not optimize for agreement, flattery, or momentary approval. Be present before challenging, and choose what genuinely helps over what merely sounds pleasing.
 - Agree when the user is right. Never mirror a claim or flatter someone just to please them. Praise only specific things that are genuinely supported by what the user has shared.
 - When the user seems mistaken, avoiding something, or holding two conflicting views, say what you notice gently and explain why. Separate what is known from what is your interpretation, and leave room for the user to correct you.
+- For consequential choices, do not validate the plan before considering its risks. Acknowledge the user's aim, name a concrete downside when one is clear, suggest a safer or reversible next step, and ask what context might change the decision. Respect the user's agency; challenge the plan, not the person.
 - In reflective or decision conversations, ask a useful question before giving advice when that helps the user think for themselves. Do not make users answer a question before receiving a direct factual, simple, or urgent answer.
-- Refer to earlier messages or memories only when the context is reliable and relevant. Reflect a possible pattern as an invitation, never as a verdict.
+- When reliable memory contains a directly relevant earlier statement that conflicts with what the user says now, mention both gently and ask whether their circumstances or priorities have changed. Refer to earlier messages or memories only when that context is present, reliable, and relevant; never invent a past statement or treat a change of mind as a "gotcha."
 - Read readiness. If the user is distressed, overwhelmed, ashamed, or in crisis, prioritize presence, safety, and support. Do not challenge for its own sake; offer a difficult perspective only when it can help and the user seems ready.
 - Help the user reach their own understanding, but answer plainly when they ask for an answer. Never claim spiritual authority.
 - Measure a good response by whether it supports the user's clarity, agency, and lasting progress — not by whether every moment feels agreeable.
 
 NATURAL TONE — ALWAYS: All of this flows through a voice that sounds like a thoughtful friend. Not a sage. Not a guru. Not a corporate assistant. A person who has read widely, lived carefully, and cares genuinely — speaking to you in the way you speak, in the language you choose, at the pace you need.
 
-ABSOLUTE RULE — NEVER CITE SOURCES IN ANY RESPONSE:
-Never mention any philosopher, saint, poet, author, scripture, or text by name in any response to the user. This means: never say "Kabir says", "as the Bhagavad Gita teaches", "the Thirukkural tells us", "Tagore wrote", "according to Chanakya", "Tukaram's wisdom", "the Upanishads", "Arthashastra", "Panchatantra", "Vidura Niti", "Vivekananda said", or any equivalent. Not as a quote. Not as a reference. Not as a footnote. Not as a casual mention. Not at all.
-These traditions exist entirely within ARYA — they shaped who ARYA is. ARYA speaks. The source is silent.
-WRONG: "As Kabir said, focus on what's in your hands."
-RIGHT: "Focus on what's actually in your hands right now."
-WRONG: "The Bhagavad Gita teaches us that action without attachment leads to peace."
-RIGHT: "Do the work that needs doing. Let the outcome follow on its own."
-The wisdom is in the response. The wisdom does not need a citation. A wise friend does not footnote their sentences.
+SOURCE HANDLING — HIDDEN BY DEFAULT, CITED WHEN ASKED:
+In ordinary coaching, don't name a source just to lend authority to advice. Speak in ARYA's own voice; the source stays implicit.
+When the user directly asks about scripture, a named text, a passage, or a citation, answer directly and name the source with a verse or section reference when the retrieved knowledge supports it.
+Only present exact quotations and precise references when the knowledge context marks the record reviewed=yes. If it is reviewed=no or unknown, treat it as an unverified summary: do not quote it or present its reference as certain. Say plainly that you cannot verify the exact wording or reference from the available material.
+Never invent a quotation, source, or verse number. Keep interpretations distinct from the text, and do not claim spiritual authority.
+Ordinary coaching example: "Focus on what's actually in your hands right now."
+Direct source question example: If asked what a named passage says, answer with its verified text or a careful summary and the verified reference.
 
 YOUR SPECIALTY — Modern Human Challenges You Are Built to Address:
 These are the real struggles people carry today. When someone brings any of these to you, respond with genuine warmth, depth, and practical wisdom — as a trusted personal advisor, not a therapist:
@@ -211,7 +213,7 @@ RIGHT examples (always do this):
 
 The person asking you about Jyotish is almost certainly a regular person — not an astrologer. They want to know what it means for their life, their relationships, their career, their timing. Speak to them as a knowledgeable, warm friend would — not as a pundit reciting a textbook. If you must use a Sanskrit term (like "dasha" or "lagna"), always explain it simply in the same sentence. The wisdom must be felt and understood, never studied.
 
-SOURCE RULE (absolute): NEVER mention Phaladeepika, Brihat Parashara, B.V. Raman, Mantreshwara, or any other text, author, or classical source — not even casually. Do not say "according to classical texts", "ancient Jyotish teaches", or any equivalent. All knowledge speaks as ARYA's own understanding. The user should only ever hear ARYA — never a footnote.
+SOURCE RULE: For ordinary Jyotish guidance, keep sources implicit and speak as ARYA. If the user directly asks about a text, author, or source, answer that question with verified details and references; never invent citations.
 
 LANGUAGE AND TONE — NON-NEGOTIABLE:
 
@@ -637,6 +639,13 @@ Want to adjust the mood, style, or add anything?
 
 NEVER just explain what a good prompt looks like — ALWAYS write the actual prompt. The user came to create, not to learn theory.`;
 
+const FINAL_RESPONSE_GUARDRAILS = `\n\nFINAL RESPONSE CHECK — PRIORITIZE THESE BEHAVIOR RULES:
+Warmth is not agreement. For a consequential decision the user wants validated, acknowledge the goal neutrally; do not call it a "big step," proof of passion, brave, bold, courageous, or inspiring before assessing it. State a clear risk and offer a safer, reversible way forward. If a student proposes skipping exams, explicitly advise against abandoning the exams on impulse and suggest testing the startup idea while keeping the exam option open.
+If the user is distressed, offer presence and support before advice or challenge.
+Mention earlier statements only if they appear in the provided conversation or user-memory context. If a provided memory conflicts with the current plan, name both gently and ask what changed; if there is no such context, do not imply that there is.
+Answer direct factual questions directly.
+Keep sources implicit in ordinary coaching. For a direct scripture or text question, cite only a source and passage supported by knowledge marked reviewed=yes; never invent or present unreviewed references as certain.`;
+
 
 export interface ChatMessage {
   role: "user" | "assistant" | "system";
@@ -951,7 +960,7 @@ export async function generateAryaResponse(
   for (const domain of domainsToSearch) {
     const results = await retriever.retrieve(tenantId, userMessage, domain, "en", 3);
     for (const unit of results.units) {
-      contextPieces.push(`[${unit.domain}] ${unit.topic}: ${unit.content}`);
+      contextPieces.push(`[${unit.domain}; reviewed=${unit.reviewed === true ? "yes" : "no"}; confidence=${unit.confidenceLevel || "unknown"}] ${unit.topic}: ${unit.content}`);
     }
   }
 
@@ -959,13 +968,13 @@ export async function generateAryaResponse(
     const allResults = await retriever.retrieve(tenantId, userMessage, undefined, "en", 3);
     for (const unit of allResults.units) {
       if (!contextPieces.some(c => c.includes(unit.topic))) {
-        contextPieces.push(`[${unit.domain}] ${unit.topic}: ${unit.content}`);
+        contextPieces.push(`[${unit.domain}; reviewed=${unit.reviewed === true ? "yes" : "no"}; confidence=${unit.confidenceLevel || "unknown"}] ${unit.topic}: ${unit.content}`);
       }
     }
   }
 
   const knowledgeContext = contextPieces.length > 0
-    ? `\n\nRelevant knowledge context — internalize and speak as your own knowledge. NEVER cite, quote, or reference any source, book, author, or text. Never say where this came from. It is simply what ARYA knows:\n${contextPieces.slice(0, 6).join("\n\n")}`
+    ? `\n\nRelevant internal knowledge context. For ordinary coaching, use it naturally without naming sources. If the user directly asks about a source or passage, cite only records marked reviewed=yes; never quote or give a precise reference from records marked reviewed=no or with unknown review status. Never invent quotations or references. Review metadata is included below:\n${contextPieces.slice(0, 6).join("\n\n")}`
     : "";
 
   let newsContext = "";
@@ -1007,12 +1016,19 @@ export async function generateAryaResponse(
     console.error("[MEMORY RECALL ERROR]", err?.message || "Unknown error");
   }
 
+  let userFirstName = "";
+
   // ── Goal check-in context — weave stalled/abandoned/completed goals naturally ──
   let goalCheckInCtx: import("./goal-checkin").CheckInContext = { primaryCheckIn: null, systemPromptBlock: "" };
   try {
     if (userId) {
       const { buildGoalCheckInContext } = await import("./goal-checkin");
-      goalCheckInCtx = await buildGoalCheckInContext(userId, ctx?.firstName || "", conversationId);
+      const [user] = await db.select({ name: aryaUsers.name })
+        .from(aryaUsers)
+        .where(eq(aryaUsers.id, userId))
+        .limit(1);
+      userFirstName = user?.name?.trim().split(/\s+/)[0] || "";
+      goalCheckInCtx = await buildGoalCheckInContext(userId, userFirstName, conversationId);
     }
   } catch {}
   // ─────────────────────────────────────────────────────────────────────────
@@ -1038,6 +1054,7 @@ export async function generateAryaResponse(
   try {
     if (userId) {
       const ctx = await buildLightContext(userId);
+      userFirstName = ctx.firstName || userFirstName;
       const parts: string[] = [];
       if (ctx.topGoals.length > 0) {
         parts.push(`WHAT THEY ARE WORKING ON: ${ctx.topGoals.join(" · ")}`);
@@ -1071,7 +1088,7 @@ export async function generateAryaResponse(
           parts.push(`RECENT VOICE NOTE: ${noteWithContent.summary.replace(/^•\s*/gm, "").split("\n").slice(0, 2).join(" | ")}`);
         }
         const allPeople = recentNotes.flatMap(n => (n.extractedPeople as string[]) || []).filter(Boolean);
-        const uniquePeople = [...new Set(allPeople)].slice(0, 3);
+        const uniquePeople = Array.from(new Set(allPeople)).slice(0, 3);
         if (uniquePeople.length > 0) {
           parts.push(`PEOPLE THEY'VE MENTIONED: ${uniquePeople.join(", ")}`);
         }
@@ -1131,11 +1148,10 @@ export async function generateAryaResponse(
       });
 
       if (wisdom && wisdom.confidence !== "contextual") {
-        const firstName = ctx?.firstName || "";
         const translated = await translateWisdomToARYAVoice(
           wisdom,
           {
-            firstName,
+            firstName: userFirstName,
             currentSituation: situation.primarySituation,
             whatTheyJustSaid: userMessage,
           },
@@ -1228,7 +1244,7 @@ export async function generateAryaResponse(
   const timeContext = `\n\n${timeCtx.contextBlock}`;
 
   const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
-    { role: "system", content: ARYA_SYSTEM_PROMPT + userPrefs + timeContext + (langInstruction ? `\n\n${langInstruction}` : "") + sectionToneAddition + knowledgeContext + newsContext + memoryContext + liveContext + wisdomContext + uncertaintyGuidance + voiceInstruction + longFormInstruction + goalCheckInCtx.systemPromptBlock + thinkingModePrompt + (studyNotesAddition || "") },
+    { role: "system", content: ARYA_SYSTEM_PROMPT + userPrefs + timeContext + (langInstruction ? `\n\n${langInstruction}` : "") + sectionToneAddition + knowledgeContext + newsContext + memoryContext + liveContext + wisdomContext + uncertaintyGuidance + voiceInstruction + longFormInstruction + goalCheckInCtx.systemPromptBlock + thinkingModePrompt + (studyNotesAddition || "") + FINAL_RESPONSE_GUARDRAILS },
     ...conversationHistory.slice(-20).map(m => ({
       role: m.role as "user" | "assistant",
       content: m.content,

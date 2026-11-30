@@ -33,7 +33,7 @@ export interface DataSummary {
 export async function getDataSummary(userId: string): Promise<DataSummary> {
   const [convCount, memCount, goalCount, moodCount, noteCount] = await Promise.all([
     db.select({ count: sql<number>`count(*)::int` }).from(conversations).where(eq(conversations.userId, userId)),
-    db.select({ count: sql<number>`count(*)::int` }).from(aryaMemory).where(eq(aryaMemory.userId, userId)),
+    db.select({ count: sql<number>`count(*)::int` }).from(aryaMemory).where(eq(aryaMemory.tenantId, userId)),
     db.select({ count: sql<number>`count(*)::int` }).from(aryaGoals).where(eq(aryaGoals.userId, userId)),
     db.select({ count: sql<number>`count(*)::int` }).from(aryaMoodCheckins).where(eq(aryaMoodCheckins.userId, userId)),
     db.select({ count: sql<number>`count(*)::int` }).from(aryaVoiceNotes).where(eq(aryaVoiceNotes.userId, userId)),
@@ -96,7 +96,7 @@ export async function forgetSelective(
         break;
       }
       case "memories": {
-        const res = await db.delete(aryaMemory).where(eq(aryaMemory.userId, userId)).returning({ id: aryaMemory.id });
+        const res = await db.delete(aryaMemory).where(eq(aryaMemory.tenantId, userId)).returning({ id: aryaMemory.id });
         deleted += res.length;
         break;
       }
@@ -156,7 +156,7 @@ export async function forgetPeriod(
 
   // Memories in period
   const memRes = await db.delete(aryaMemory)
-    .where(and(eq(aryaMemory.userId, userId), gte(aryaMemory.createdAt, startDate), lte(aryaMemory.createdAt, endDate)))
+    .where(and(eq(aryaMemory.tenantId, userId), gte(aryaMemory.createdAt, startDate), lte(aryaMemory.createdAt, endDate)))
     .returning({ id: aryaMemory.id });
   deleted += memRes.length;
 
@@ -200,7 +200,7 @@ export async function forgetAll(userId: string): Promise<number> {
   deleted += convs.length;
 
   // Memory
-  const memRes = await db.delete(aryaMemory).where(eq(aryaMemory.userId, userId)).returning({ id: aryaMemory.id });
+  const memRes = await db.delete(aryaMemory).where(eq(aryaMemory.tenantId, userId)).returning({ id: aryaMemory.id });
   deleted += memRes.length;
 
   // Goals
