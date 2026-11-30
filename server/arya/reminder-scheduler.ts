@@ -87,6 +87,16 @@ function getAppBaseUrl(): string {
   return '';
 }
 
+type NotificationCardType = "morning" | "goal_checkin" | "sunday_review";
+
+function getSignedCardImageUrl(userId: string, type: NotificationCardType): string | undefined {
+  const appUrl = getAppBaseUrl();
+  if (!appUrl) return undefined;
+  const token = createNotificationActionToken(userId, "card", type, ["view"]);
+  if (!token) return undefined;
+  return `${appUrl}/api/cards/${type}?token=${encodeURIComponent(token)}`;
+}
+
 export async function sendPushToUser(userId: string, title: string, body: string, icon: string, extra?: Record<string, unknown>): Promise<void> {
   const subs = await db.select().from(aryaPushSubscriptions).where(eq(aryaPushSubscriptions.userId, userId));
   const reminderId = typeof extra?.reminderId === "string" ? extra.reminderId : null;
@@ -258,9 +268,8 @@ async function checkMorningBriefing(): Promise<void> {
     if (hour !== 7) return; // Only fire at 7 AM IST
     if (lastMorningBriefingSent === dateKey) return; // Already sent today
     lastMorningBriefingSent = dateKey;
-    const appUrl = getAppBaseUrl();
     const sendPushWithMorningCard = async (userId: string, title: string, body: string, icon: string) => {
-      const image = appUrl ? `${appUrl}/api/cards/morning/${userId}` : undefined;
+      const image = getSignedCardImageUrl(userId, "morning");
       return sendPushToUser(userId, title, body, icon, {
         type: "morning_briefing",
         ...(image ? { image } : {}),
@@ -285,9 +294,8 @@ async function checkWeeklyReview(): Promise<void> {
     if (dayOfWeek !== 0 || hour !== 20) return; // Only Sunday 8 PM IST
     if (lastWeeklyReviewSent === weekKey) return;
     lastWeeklyReviewSent = weekKey;
-    const appUrlW = getAppBaseUrl();
     const sendPushWithSundayCard = async (userId: string, title: string, body: string, icon: string) => {
-      const image = appUrlW ? `${appUrlW}/api/cards/sunday_review/${userId}` : undefined;
+      const image = getSignedCardImageUrl(userId, "sunday_review");
       return sendPushToUser(userId, title, body, icon, {
         type: "weekly_review",
         ...(image ? { image } : {}),
@@ -435,8 +443,7 @@ async function checkEveningGoalCheckins(): Promise<void> {
     for (const goal of rows) {
       if (!goal.user_id || seen.has(goal.user_id)) continue;
       seen.add(goal.user_id);
-      const appUrl = getAppBaseUrl();
-      const cardImage = appUrl ? `${appUrl}/api/cards/goal_checkin/${goal.user_id}` : undefined;
+      const cardImage = getSignedCardImageUrl(goal.user_id, "goal_checkin");
       await sendPushToUser(
         goal.user_id,
         `🎯 ${goal.title}`,

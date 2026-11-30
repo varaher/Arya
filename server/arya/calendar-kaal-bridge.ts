@@ -96,7 +96,7 @@ export async function checkCalendarKaalConflict(
   };
 
   try {
-    const ctx = await buildUserContext(userId);
+    const ctx = await buildUserContext(userId, userId);
 
     if (!ctx.kaal.hasProfile || ctx.calendar.todayEvents.length === 0) {
       return empty;

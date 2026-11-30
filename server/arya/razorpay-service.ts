@@ -172,27 +172,37 @@ export async function cancelUserSubscription(userId: string): Promise<void> {
     .where(eq(aryaUsers.id, userId));
 }
 
+function matchesHexSignature(expected: string, received: string): boolean {
+  if (!/^[a-f0-9]{64}$/i.test(expected) || !/^[a-f0-9]{64}$/i.test(received)) return false;
+  const expectedBuffer = Buffer.from(expected, "hex");
+  const receivedBuffer = Buffer.from(received, "hex");
+  return expectedBuffer.length === receivedBuffer.length &&
+    crypto.timingSafeEqual(expectedBuffer, receivedBuffer);
+}
+
 export function verifyPaymentSignature(
   razorpayPaymentId: string,
   razorpaySubscriptionId: string,
   razorpaySignature: string,
 ): boolean {
+  const secret = process.env.RAZORPAY_KEY_SECRET;
+  if (!secret) return false;
   const payload = `${razorpayPaymentId}|${razorpaySubscriptionId}`;
   const expected = crypto
-    .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET || "")
+    .createHmac("sha256", secret)
     .update(payload)
     .digest("hex");
-  return expected === razorpaySignature;
+  return matchesHexSignature(expected, razorpaySignature);
 }
 
 export function verifyWebhookSignature(body: string, signature: string): boolean {
-  const secret = process.env.RAZORPAY_WEBHOOK_SECRET || "";
+  const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
   if (!secret) return false;
   const expected = crypto
     .createHmac("sha256", secret)
     .update(body)
     .digest("hex");
-  return expected === signature;
+  return matchesHexSignature(expected, signature);
 }
 
 export async function activateUserPlan(

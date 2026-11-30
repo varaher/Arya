@@ -187,7 +187,7 @@ export default function DrishyaPage() {
     try {
       const res = await fetch("/api/arya/tts", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(token ? { "x-user-token": token } : {}) },
         body: JSON.stringify({ text: story.slice(0, 1000), language: toLangCode(language) }),
       });
       if (!res.ok) throw new Error();
@@ -910,7 +910,7 @@ function DrishyaCinematicViewer({
       try {
         const res = await fetch("/api/arya/tts", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...(token ? { "x-user-token": token } : {}) },
           body: JSON.stringify({ text: sentence, language: toLangCode(language) }),
         });
         if (!res.ok) return false;

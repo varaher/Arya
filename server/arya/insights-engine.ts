@@ -164,12 +164,16 @@ export class InsightsEngine {
       .limit(10);
   }
 
-  async dismissInsight(insightId: string): Promise<boolean> {
-    await db
+  async dismissInsight(insightId: string, tenantId: string): Promise<boolean> {
+    const dismissed = await db
       .update(aryaInsights)
       .set({ status: 'dismissed' })
-      .where(eq(aryaInsights.id, insightId));
-    return true;
+      .where(and(
+        eq(aryaInsights.id, insightId),
+        eq(aryaInsights.tenantId, tenantId),
+      ))
+      .returning({ id: aryaInsights.id });
+    return dismissed.length > 0;
   }
 
   async actOnInsight(insightId: string): Promise<boolean> {

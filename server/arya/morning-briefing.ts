@@ -16,7 +16,7 @@ const MOOD_LABELS: Record<number, string> = { 1: "awful", 2: "low", 3: "okay", 4
 export async function generateMorningBriefing(userId: string): Promise<string> {
   try {
     const [ctx, marketNews, generalNews] = await Promise.all([
-      buildUserContext(userId),
+      buildUserContext(userId, userId),
       fetchMarketNews().catch(() => []),
       fetchLatestNews().catch(() => []),
     ]);

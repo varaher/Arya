@@ -4,7 +4,6 @@ import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 import { rateLimit, ipKeyGenerator } from "express-rate-limit";
-import crypto from "crypto";
 import { initVapidKeys, startReminderScheduler } from "./arya/reminder-scheduler";
 import { activateUserPlan } from "./arya/razorpay-service";
 import { db } from "./db";
@@ -46,14 +45,23 @@ app.use(cors({
   credentials: true,
 }));
 
-app.use(
-  express.json({
-    limit: "50mb",
-    verify: (req, _res, buf) => {
-      req.rawBody = buf;
-    },
-  }),
-);
+const webhookPaths = new Set(["/api/subscription/webhook", "/api/webhook/razorpay"]);
+const captureWebhookRawBody = (req: any, _res: Response, buf: Buffer) => {
+  if (webhookPaths.has((req.url || "").split("?")[0])) {
+    req.rawBody = buf;
+  }
+};
+const standardJsonParser = express.json({ limit: "1mb", verify: captureWebhookRawBody });
+const uploadJsonParser = express.json({ limit: "50mb", verify: captureWebhookRawBody });
+
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const isLargeUpload = req.method === "POST" && (
+    /^\/api\/arya\/conversations\/[^/]+\/(?:voice|scan)$/.test(req.path) ||
+    req.path === "/api/arya/stt" ||
+    req.path === "/api/user/voice-notes"
+  );
+  (isLargeUpload ? uploadJsonParser : standardJsonParser)(req, res, next);
+});
 
 app.use(express.urlencoded({ extended: false }));
 
@@ -64,17 +72,20 @@ const apiLimiter = rateLimit({
   max: 50,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req: Request) => {
-    const userToken = req.headers["x-user-token"] as string;
-    if (userToken) {
-      const hash = crypto.createHash("sha256").update(userToken).digest("hex").slice(0, 16);
-      return `user:${hash}`;
-    }
-    return ipKeyGenerator(req.ip || "unknown");
-  },
+  keyGenerator: (req: Request) => ipKeyGenerator(req.ip || "unknown"),
   message: { error: "Too many requests. Please wait a moment and try again." },
 });
 
+const adminLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: Request) => ipKeyGenerator(req.ip || "unknown"),
+  message: { error: "Too many login attempts. Please wait before trying again." },
+});
+
+app.use("/api/admin/login", adminLoginLimiter);
 app.use("/api/", apiLimiter);
 
 export function log(message: string, source = "express") {

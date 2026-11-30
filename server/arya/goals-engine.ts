@@ -1,6 +1,13 @@
 import { db } from "../db";
 import { aryaGoals, aryaGoalSteps, AryaGoal, AryaGoalStep } from "@shared/schema";
-import { eq, and, desc, asc } from "drizzle-orm";
+import { eq, and, desc, asc, or } from "drizzle-orm";
+
+function ownedByUser(userId: string) {
+  return or(
+    eq(aryaGoals.tenantId, userId),
+    eq(aryaGoals.userId, userId),
+  );
+}
 
 export class GoalsEngine {
 
@@ -14,6 +21,7 @@ export class GoalsEngine {
   ): Promise<AryaGoal & { steps: AryaGoalStep[] }> {
     const [goal] = await db.insert(aryaGoals).values({
       tenantId,
+      userId: tenantId,
       title,
       description: description || null,
       status: 'active',
@@ -38,7 +46,7 @@ export class GoalsEngine {
   }
 
   async getGoals(tenantId: string, status?: string): Promise<(AryaGoal & { steps: AryaGoalStep[] })[]> {
-    let conditions: any[] = [eq(aryaGoals.tenantId, tenantId)];
+    let conditions: any[] = [ownedByUser(tenantId)];
     if (status) {
       conditions.push(eq(aryaGoals.status, status as any));
     }
@@ -64,12 +72,17 @@ export class GoalsEngine {
 
   async updateStepStatus(
     stepId: string,
-    status: 'pending' | 'in_progress' | 'completed' | 'skipped'
+    status: 'pending' | 'in_progress' | 'completed' | 'skipped',
+    tenantId: string,
   ): Promise<boolean> {
     const [step] = await db
-      .select()
+      .select({ id: aryaGoalSteps.id, goalId: aryaGoalSteps.goalId })
       .from(aryaGoalSteps)
-      .where(eq(aryaGoalSteps.id, stepId))
+      .innerJoin(aryaGoals, eq(aryaGoals.id, aryaGoalSteps.goalId))
+      .where(and(
+        eq(aryaGoalSteps.id, stepId),
+        ownedByUser(tenantId)!,
+      ))
       .limit(1);
 
     if (!step) return false;
@@ -80,7 +93,10 @@ export class GoalsEngine {
         status,
         completedAt: status === 'completed' ? new Date() : null,
       })
-      .where(eq(aryaGoalSteps.id, stepId));
+      .where(and(
+        eq(aryaGoalSteps.id, stepId),
+        eq(aryaGoalSteps.goalId, step.goalId),
+      ));
 
     const allSteps = await db
       .select()
@@ -101,19 +117,26 @@ export class GoalsEngine {
     await db
       .update(aryaGoals)
       .set(goalUpdate)
-      .where(eq(aryaGoals.id, step.goalId));
+      .where(and(
+        eq(aryaGoals.id, step.goalId),
+        ownedByUser(tenantId)!,
+      ));
 
     return true;
   }
 
   async updateGoalStatus(
     goalId: string,
-    status: 'active' | 'completed' | 'paused' | 'cancelled'
+    status: 'active' | 'completed' | 'paused' | 'cancelled',
+    tenantId: string,
   ): Promise<boolean> {
     const [goal] = await db
       .select()
       .from(aryaGoals)
-      .where(eq(aryaGoals.id, goalId))
+      .where(and(
+        eq(aryaGoals.id, goalId),
+        ownedByUser(tenantId)!,
+      ))
       .limit(1);
 
     if (!goal) return false;
@@ -125,14 +148,30 @@ export class GoalsEngine {
         updatedAt: new Date(),
         completedAt: status === 'completed' ? new Date() : null,
       })
-      .where(eq(aryaGoals.id, goalId));
+      .where(and(
+        eq(aryaGoals.id, goalId),
+        ownedByUser(tenantId)!,
+      ));
 
     return true;
   }
 
-  async deleteGoal(goalId: string): Promise<boolean> {
-    await db.delete(aryaGoalSteps).where(eq(aryaGoalSteps.goalId, goalId));
-    await db.delete(aryaGoals).where(eq(aryaGoals.id, goalId));
+  async deleteGoal(goalId: string, tenantId: string): Promise<boolean> {
+    const [goal] = await db
+      .select({ id: aryaGoals.id })
+      .from(aryaGoals)
+      .where(and(
+        eq(aryaGoals.id, goalId),
+        ownedByUser(tenantId)!,
+      ))
+      .limit(1);
+    if (!goal) return false;
+
+    await db.delete(aryaGoalSteps).where(eq(aryaGoalSteps.goalId, goal.id));
+    await db.delete(aryaGoals).where(and(
+      eq(aryaGoals.id, goal.id),
+      ownedByUser(tenantId)!,
+    ));
     return true;
   }
 }

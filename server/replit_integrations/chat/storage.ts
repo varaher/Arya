@@ -47,10 +47,10 @@ export const chatStorage: IChatStorage = {
   },
 
   async deleteConversation(id: number, userId?: string | null) {
-    // Only delete if it belongs to this user (or no user scoping for anonymous)
+    // Never delete a conversation unless its signed-in owner matches.
     const [conv] = await db.select().from(conversations).where(eq(conversations.id, id));
     if (!conv) return;
-    if (userId && conv.userId && conv.userId !== userId) return; // not owner
+    if (!userId || conv.userId !== userId) return;
     await db.delete(messages).where(eq(messages.conversationId, id));
     await db.delete(conversations).where(eq(conversations.id, id));
   },

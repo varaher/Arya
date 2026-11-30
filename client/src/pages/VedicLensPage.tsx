@@ -692,9 +692,15 @@ function BriefingScreen({ briefing, loading, error, onHome, onRetry, path, profi
   onHome: () => void; onRetry: () => void; path: VedicPath; profile: LensProfile | null;
 }) {
   const { t, language } = useLanguage();
+  const { token } = useUserAuth();
   const { data: goalsData } = useQuery<any[]>({
-    queryKey: ["/api/arya/goals"],
-    queryFn: async () => { const r = await fetch("/api/arya/goals"); return r.ok ? r.json() : []; },
+    queryKey: ["/api/arya/goals", token],
+    enabled: !!token,
+    queryFn: async () => {
+      if (!token) return [];
+      const r = await fetch("/api/arya/goals", { headers: { "x-user-token": token } });
+      return r.ok ? r.json() : [];
+    },
   });
   const [doneGoals, setDoneGoals] = useState<Set<number>>(new Set());
   const [tab, setTab] = useState<"today" | "week" | "chapter">("today");

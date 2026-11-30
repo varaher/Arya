@@ -170,7 +170,7 @@ function isDueThisWeek(g: { dueDate?: Date | null; targetDate?: Date | null; isC
 
 // ─── Main function ─────────────────────────────────────────────────────────────
 
-export async function buildUserContext(userId: string, tenantId = "varah"): Promise<UserContext> {
+export async function buildUserContext(userId: string, tenantId = userId): Promise<UserContext> {
   const now = new Date();
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);

@@ -1,4 +1,5 @@
 import { google } from "googleapis";
+import { createHmac, timingSafeEqual } from "crypto";
 import { db } from "../db";
 import { aryaUsers } from "@shared/schema";
 import { eq, sql } from "drizzle-orm";
@@ -7,6 +8,60 @@ const SCOPES = [
   "https://www.googleapis.com/auth/calendar.readonly",
   "https://www.googleapis.com/auth/calendar.events",
 ];
+const CALENDAR_STATE_TTL_MS = 10 * 60 * 1000;
+
+interface CalendarOAuthState {
+  userId: string;
+  expiresAt: number;
+}
+
+function signCalendarState(encodedPayload: string, secret: string): string {
+  return createHmac("sha256", secret).update(encodedPayload).digest("base64url");
+}
+
+export function createCalendarOAuthState(userId: string): string {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error("SESSION_SECRET is required for Calendar OAuth state signing");
+  const payload: CalendarOAuthState = {
+    userId,
+    expiresAt: Date.now() + CALENDAR_STATE_TTL_MS,
+  };
+  const encodedPayload = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return `${encodedPayload}.${signCalendarState(encodedPayload, secret)}`;
+}
+
+export function verifyCalendarOAuthState(state: string): string | null {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret || !state) return null;
+
+  const [encodedPayload, receivedSignature, ...rest] = state.split(".");
+  if (!encodedPayload || !receivedSignature || rest.length > 0) return null;
+
+  const expectedSignature = signCalendarState(encodedPayload, secret);
+  const expectedBuffer = Buffer.from(expectedSignature);
+  const receivedBuffer = Buffer.from(receivedSignature);
+  if (
+    expectedBuffer.length !== receivedBuffer.length ||
+    !timingSafeEqual(expectedBuffer, receivedBuffer)
+  ) {
+    return null;
+  }
+
+  try {
+    const payload = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8")) as CalendarOAuthState;
+    if (
+      typeof payload.userId !== "string" ||
+      !payload.userId ||
+      !Number.isFinite(payload.expiresAt) ||
+      payload.expiresAt <= Date.now()
+    ) {
+      return null;
+    }
+    return payload.userId;
+  } catch {
+    return null;
+  }
+}
 
 export interface CalendarEvent {
   id: string;
@@ -33,7 +88,7 @@ export function getCalendarAuthUrl(userId: string): string {
     access_type: "offline",
     scope: SCOPES,
     prompt: "consent",
-    state: userId,
+    state: createCalendarOAuthState(userId),
   });
 }
 

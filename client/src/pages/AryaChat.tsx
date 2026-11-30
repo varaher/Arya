@@ -341,7 +341,7 @@ function ConfidenceBadge({ confidence, sourcesCount, memoryUsed }: { confidence?
   );
 }
 
-function FeedbackButtons({ messageId, conversationId }: { messageId: number; conversationId: number }) {
+function FeedbackButtons({ messageId, conversationId, token }: { messageId: number; conversationId: number; token: string | null }) {
   const [submitted, setSubmitted] = useState<'up' | 'down' | null>(null);
   const [showCorrection, setShowCorrection] = useState(false);
   const [correction, setCorrection] = useState("");
@@ -350,11 +350,10 @@ function FeedbackButtons({ messageId, conversationId }: { messageId: number; con
     mutationFn: async (data: { rating: 'up' | 'down'; correction_text?: string }) => {
       const res = await fetch("/api/arya/feedback", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(token ? { "x-user-token": token } : {}) },
         body: JSON.stringify({
           message_id: messageId,
           conversation_id: conversationId,
-          tenant_id: "varah",
           rating: data.rating,
           correction_text: data.correction_text,
         }),
@@ -364,6 +363,7 @@ function FeedbackButtons({ messageId, conversationId }: { messageId: number; con
   });
 
   const handleFeedback = (rating: 'up' | 'down') => {
+    if (!token) return;
     setSubmitted(rating);
     if (rating === 'down') {
       setShowCorrection(true);
@@ -376,6 +376,8 @@ function FeedbackButtons({ messageId, conversationId }: { messageId: number; con
     feedbackMutation.mutate({ rating: 'down', correction_text: correction });
     setShowCorrection(false);
   };
+
+  if (!token) return null;
 
   if (submitted === 'up') {
     return (
@@ -1718,7 +1720,7 @@ function GoalsPanel({ onClose }: { onClose: () => void }) {
       const newStatus = status === 'completed' ? 'pending' : 'completed';
       await fetch(`/api/arya/goals/steps/${stepId}/status`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-user-token": token! },
         body: JSON.stringify({ status: newStatus }),
       });
     },
@@ -4234,9 +4236,11 @@ export default function AryaChat() {
   const rehearsalPersonaName = conversationData?.rehearsalPersona?.split("|||")[0] || "";
 
   const { data: insightsData } = useQuery<{ insights: InsightItem[] }>({
-    queryKey: ["/api/arya/insights"],
+    queryKey: ["/api/arya/insights", token],
+    enabled: !!token,
     queryFn: async () => {
-      const res = await fetch("/api/arya/insights?tenant_id=varah");
+      if (!token) return { insights: [] };
+      const res = await fetch("/api/arya/insights", { headers: { "x-user-token": token } });
       return res.json();
     },
     refetchInterval: 60000,
@@ -4244,7 +4248,11 @@ export default function AryaChat() {
 
   const dismissInsightMutation = useMutation({
     mutationFn: async (id: string) => {
-      await fetch(`/api/arya/insights/${id}/dismiss`, { method: "PATCH" });
+      if (!token) return;
+      await fetch(`/api/arya/insights/${id}/dismiss`, {
+        method: "PATCH",
+        headers: { "x-user-token": token },
+      });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/arya/insights"] }),
   });
@@ -4551,7 +4559,7 @@ export default function AryaChat() {
       const langCode = scriptLang || selectedLanguage;
       const res = await fetch("/api/arya/tts", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(token ? { "x-user-token": token } : {}) },
         body: JSON.stringify({ text: speakChunk, language: langCode }),
       });
       if (!res.ok) return;
@@ -4563,7 +4571,7 @@ export default function AryaChat() {
     } catch (err) {
       console.error("Auto-speak error:", err);
     }
-  }, [selectedLanguage, playAudioBase64]);
+  }, [selectedLanguage, playAudioBase64, token]);
 
   const speakerOnRef = useRef(speakerOn);
   useEffect(() => { speakerOnRef.current = speakerOn; }, [speakerOn]);
@@ -6701,7 +6709,7 @@ export default function AryaChat() {
                       <Volume2 className="w-3.5 h-3.5" />
                     </button>
                     {activeConversation && (
-                      <FeedbackButtons messageId={msg.id} conversationId={activeConversation} />
+                      <FeedbackButtons messageId={msg.id} conversationId={activeConversation} token={token} />
                     )}
                   </div>
                 </div>
@@ -8207,7 +8215,7 @@ function VoiceConversationMode({
         const ttsTimeout = setTimeout(() => ttsAbort.abort(), 10_000);
         const ttsRes = await fetch("/api/arya/tts", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", ...(token ? { "x-user-token": token } : {}) },
             body: JSON.stringify({ text: cleanText.slice(0, 500), language: detectedLang || "en-IN" }),
             signal: ttsAbort.signal,
           }).finally(() => clearTimeout(ttsTimeout));

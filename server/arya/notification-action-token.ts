@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "crypto";
 
-type NotificationActionKind = "reminder" | "goal";
-type NotificationAction = "snooze" | "dismiss" | "checkin";
+type NotificationActionKind = "reminder" | "goal" | "card";
+type NotificationAction = "snooze" | "dismiss" | "checkin" | "view";
 
 interface NotificationActionPayload {
   userId: string;

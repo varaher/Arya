@@ -1966,9 +1966,9 @@ export async function registerRoutes(
   // ARYA CHAT API ROUTES (Conversational AI)
   // =============================================
 
-  app.get("/api/arya/conversations", optionalUser, async (req: Request, res: Response) => {
+  app.get("/api/arya/conversations", requireUser, async (req: Request, res: Response) => {
     try {
-      const userId = (req as any).userId || null;
+      const userId = (req as any).userId as string;
       const conversations = await chatStorage.getAllConversations(userId);
       res.json(conversations);
     } catch (error: any) {
@@ -1976,10 +1976,10 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/arya/conversations", optionalUser, async (req: Request, res: Response) => {
+  app.post("/api/arya/conversations", requireUser, async (req: Request, res: Response) => {
     try {
       const { title } = req.body;
-      const userId = (req as any).userId || null;
+      const userId = (req as any).userId as string;
       const conversation = await chatStorage.createConversation(title || "New Chat", userId);
       res.status(201).json(conversation);
     } catch (error: any) {
@@ -1987,17 +1987,13 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/arya/conversations/:id", optionalUser, async (req: Request, res: Response) => {
+  app.get("/api/arya/conversations/:id", requireUser, async (req: Request, res: Response) => {
     try {
       const id = parseInt(req.params.id);
-      const userId = (req as any).userId || null;
+      const userId = (req as any).userId as string;
       const conversation = await chatStorage.getConversation(id);
-      if (!conversation) {
+      if (!conversation || conversation.userId !== userId) {
         return res.status(404).json({ error: "Conversation not found" });
-      }
-      // Only allow access if conversation belongs to this user
-      if (conversation.userId && conversation.userId !== userId) {
-        return res.status(403).json({ error: "Access denied" });
       }
       const messages = await chatStorage.getMessagesByConversation(id);
       res.json({
@@ -2009,17 +2005,17 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/arya/conversations/:id", optionalUser, async (req: Request, res: Response) => {
+  app.patch("/api/arya/conversations/:id", requireUser, async (req: Request, res: Response) => {
     try {
       const id = parseInt(req.params.id);
-      const userId = (req as any).userId || null;
+      const userId = (req as any).userId as string;
       const { title } = req.body;
       if (!title || typeof title !== "string" || !title.trim()) {
         return res.status(400).json({ error: "title is required" });
       }
       const conv = await chatStorage.getConversation(id);
       if (!conv) return res.status(404).json({ error: "Not found" });
-      if (userId && conv.userId && conv.userId !== userId) return res.status(403).json({ error: "Access denied" });
+      if (conv.userId !== userId) return res.status(404).json({ error: "Conversation not found" });
       await chatStorage.updateConversationTitle(id, title.trim());
       res.json({ ok: true });
     } catch (error: any) {
@@ -2027,14 +2023,14 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/arya/conversations/:id/pin", optionalUser, async (req: Request, res: Response) => {
+  app.patch("/api/arya/conversations/:id/pin", requireUser, async (req: Request, res: Response) => {
     try {
       const id = parseInt(req.params.id);
-      const userId = (req as any).userId || null;
+      const userId = (req as any).userId as string;
       const { isPinned } = req.body;
       const conv = await chatStorage.getConversation(id);
       if (!conv) return res.status(404).json({ error: "Not found" });
-      if (userId && conv.userId && conv.userId !== userId) return res.status(403).json({ error: "Access denied" });
+      if (conv.userId !== userId) return res.status(404).json({ error: "Conversation not found" });
       await chatStorage.updateConversationPin(id, Boolean(isPinned));
       res.json({ ok: true });
     } catch (error: any) {
@@ -2042,10 +2038,14 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/arya/conversations/:id", optionalUser, async (req: Request, res: Response) => {
+  app.delete("/api/arya/conversations/:id", requireUser, async (req: Request, res: Response) => {
     try {
       const id = parseInt(req.params.id);
-      const userId = (req as any).userId || null;
+      const userId = (req as any).userId as string;
+      const conversation = await chatStorage.getConversation(id);
+      if (!conversation || conversation.userId !== userId) {
+        return res.status(404).json({ error: "Conversation not found" });
+      }
       await chatStorage.deleteConversation(id, userId);
       clearLanguageCache(String(id));
       res.status(204).send();
@@ -2186,11 +2186,11 @@ export async function registerRoutes(
   // ─────────────────────────────────────────────────────────────────────────────
 
   // Start a rehearsal conversation — ARYA plays a persona so the user can practise
-  app.post("/api/arya/conversations/:id/start-rehearsal", optionalUser, async (req: Request, res: Response) => {
+  app.post("/api/arya/conversations/:id/start-rehearsal", requireUser, async (req: Request, res: Response) => {
     try {
       const conversationId = parseInt(req.params.id);
       const { persona, situation, difficulty } = req.body;
-      const userId = (req as any).userId || null;
+      const userId = (req as any).userId as string;
 
       if (!persona?.trim()) {
         return res.status(400).json({ error: "persona is required" });
@@ -2198,7 +2198,7 @@ export async function registerRoutes(
 
       const conv = await chatStorage.getConversation(conversationId);
       if (!conv) return res.status(404).json({ error: "Conversation not found" });
-      if (conv.userId && conv.userId !== userId) return res.status(403).json({ error: "Access denied" });
+      if (conv.userId !== userId) return res.status(404).json({ error: "Conversation not found" });
 
       const safeD = ["realistic","tougher","hardest"].includes(difficulty) ? difficulty : "realistic";
 
@@ -2222,14 +2222,14 @@ export async function registerRoutes(
   });
 
   // Get coaching feedback for a rehearsal conversation + exit rehearsal mode
-  app.post("/api/arya/conversations/:id/rehearsal-feedback", optionalUser, async (req: Request, res: Response) => {
+  app.post("/api/arya/conversations/:id/rehearsal-feedback", requireUser, async (req: Request, res: Response) => {
     try {
       const conversationId = parseInt(req.params.id);
-      const userId = (req as any).userId || null;
+      const userId = (req as any).userId as string;
 
       const conv = await chatStorage.getConversation(conversationId);
       if (!conv) return res.status(404).json({ error: "Conversation not found" });
-      if (conv.userId && conv.userId !== userId) return res.status(403).json({ error: "Access denied" });
+      if (conv.userId !== userId) return res.status(404).json({ error: "Conversation not found" });
 
       const personaData = (((conv as any).rehearsalPersona) || "|||").split("|||");
       const persona = personaData[0] || "the other person";
@@ -2265,11 +2265,12 @@ export async function registerRoutes(
   });
 
   // Text chat: send message, get streaming AI response with knowledge context
-  app.post("/api/arya/conversations/:id/messages", optionalUser, async (req: Request, res: Response) => {
+  app.post("/api/arya/conversations/:id/messages", requireUser, async (req: Request, res: Response) => {
     try {
       const conversationId = parseInt(req.params.id);
-      const { content, tenant_id, language, section, thinkingMode } = req.body;
-      const userId = (req as any).userId || null;
+      const { content, language, section, thinkingMode } = req.body;
+      const userId = (req as any).userId as string;
+      const tenantId = userId;
 
       if (!Number.isFinite(conversationId)) {
         return res.status(400).json({ error: "Invalid conversation" });
@@ -2278,8 +2279,8 @@ export async function registerRoutes(
       if (!conversation) {
         return res.status(404).json({ error: "Conversation not found" });
       }
-      if (conversation.userId && conversation.userId !== userId) {
-        return res.status(403).json({ error: "Access denied" });
+      if (conversation.userId !== userId) {
+        return res.status(404).json({ error: "Conversation not found" });
       }
 
       if (!content || !content.trim()) {
@@ -2373,7 +2374,7 @@ export async function registerRoutes(
       const studyIntent = userId ? detectStudyIntent(content) : null;
       const studyNotesAddition = studyIntent ? buildStudyNotesPromptAddition(studyIntent) : undefined;
 
-      const { stream, meta } = await generateAryaResponse(content, history, userId || tenant_id || "varah", conversationId, userId, false, undefined, language, section || "chat", thinkingMode || "default", studyNotesAddition);
+      const { stream, meta } = await generateAryaResponse(content, history, tenantId, conversationId, userId, false, undefined, language, section || "chat", thinkingMode || "default", studyNotesAddition);
       let fullResponse = "";
 
       res.write(`data: ${JSON.stringify({ type: "meta", mode: meta.mode, icon: meta.icon, confidence: meta.confidence, sourcesCount: meta.sourcesCount, memoryUsed: meta.memoryUsed })}\n\n`);
@@ -2481,11 +2482,12 @@ export async function registerRoutes(
 
   // Voice chat: send audio, get text response (transcribe → ARYA → stream text)
   // Supports multilingual via Sarvam AI: Indian language audio → transcribe → translate to English → ARYA → translate back → TTS
-  app.post("/api/arya/conversations/:id/voice", optionalUser, async (req: Request, res: Response) => {
+  app.post("/api/arya/conversations/:id/voice", requireUser, async (req: Request, res: Response) => {
     try {
       const conversationId = parseInt(req.params.id);
-      const { audio, tenant_id, language } = req.body;
-      const userId = (req as any).userId || null;
+      const { audio, language } = req.body;
+      const userId = (req as any).userId as string;
+      const tenantId = userId;
 
       if (!Number.isFinite(conversationId)) {
         return res.status(400).json({ error: "Invalid conversation" });
@@ -2494,8 +2496,8 @@ export async function registerRoutes(
       if (!conversation) {
         return res.status(404).json({ error: "Conversation not found" });
       }
-      if (conversation.userId && conversation.userId !== userId) {
-        return res.status(403).json({ error: "Access denied" });
+      if (conversation.userId !== userId) {
+        return res.status(404).json({ error: "Conversation not found" });
       }
 
       if (!audio) {
@@ -2654,7 +2656,7 @@ export async function registerRoutes(
 
       res.write(`data: ${JSON.stringify({ type: "user_transcript", content: userTranscript, language: detectedLanguage })}\n\n`);
 
-      const voiceUserId = (req as any).userId || null;
+      const voiceUserId = userId;
 
       // Pass Sarvam's detected language into the engine so the correct
       // language instruction is injected into the system prompt.
@@ -2666,7 +2668,7 @@ export async function registerRoutes(
 
       const { stream, meta } = await generateAryaResponse(
         queryForArya, history,
-        voiceUserId || tenant_id || "varah",
+        voiceUserId || tenantId,
         conversationId, voiceUserId, true,
         detectedLanguage   // Sarvam-detected — overrides script detection in chat-engine
       );
@@ -3574,19 +3576,19 @@ Note: """${(transcript as string).trim()}"""`,
     }
   });
 
-  app.post("/api/arya/conversations/:id/scan", optionalUser, async (req: Request, res: Response) => {
+  app.post("/api/arya/conversations/:id/scan", requireUser, async (req: Request, res: Response) => {
     try {
       const conversationId = parseInt(req.params.id as string);
       const { image, mimeType = "image/jpeg", filename, question, language } = req.body;
-      const userId = (req as any).userId || null;
+      const userId = (req as any).userId as string;
 
       if (!image) return res.status(400).json({ error: "File data required" });
       if (!Number.isFinite(conversationId)) return res.status(400).json({ error: "Invalid conversation" });
 
       const conversation = await chatStorage.getConversation(conversationId);
       if (!conversation) return res.status(404).json({ error: "Conversation not found" });
-      if (conversation.userId && conversation.userId !== userId) {
-        return res.status(403).json({ error: "Access denied" });
+      if (conversation.userId !== userId) {
+        return res.status(404).json({ error: "Conversation not found" });
       }
 
       const { openai } = await import("./replit_integrations/audio/client");
@@ -3741,14 +3743,24 @@ Note: """${(transcript as string).trim()}"""`,
   });
 
   // ── Rich Notification Card endpoint ──────────────────────────────────
-  // GET /api/cards/:type/:userId
+  // GET /api/cards/:type?token=<short-lived signed card token>
   // Returns an SVG card image used as the `image` field in push notifications.
   // Types: morning | goal_checkin | story | reminder | alarm | sunday_review
-  app.get("/api/cards/:type/:userId", async (req: Request, res: Response) => {
+  app.get("/api/cards/:type", async (req: Request, res: Response) => {
     try {
       const { generateCard, svgToBuffer } = await import("./arya/card-generator");
-      const type = req.params.type as any;
-      const userId = req.params.userId;
+      const type = String(req.params.type);
+      const allowedTypes = ["morning", "goal_checkin", "story", "sunday_review"];
+      if (!allowedTypes.includes(type)) return res.status(400).json({ error: "Unknown card type" });
+
+      const token = typeof req.query.token === "string" ? req.query.token : undefined;
+      const cardGrant = verifyNotificationActionToken(token, {
+        kind: "card",
+        resourceId: type,
+        action: "view",
+      });
+      if (!cardGrant) return res.status(401).json({ error: "Invalid or expired card link" });
+      const userId = cardGrant.userId;
 
       // Fetch minimal user context for personalisation
       const [userRow] = await db
@@ -3830,7 +3842,8 @@ Note: """${(transcript as string).trim()}"""`,
       }
 
       res.setHeader("Content-Type", "image/svg+xml");
-      res.setHeader("Cache-Control", "public, max-age=300"); // 5 min cache
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("Referrer-Policy", "no-referrer");
       res.end(svgToBuffer(svg));
     } catch (err: any) {
       console.error("[CARD] Error:", err.message);
@@ -3911,7 +3924,7 @@ Note: """${(transcript as string).trim()}"""`,
     }
   });
 
-  app.post("/api/arya/tts", async (req: Request, res: Response) => {
+  app.post("/api/arya/tts", requireUser, async (req: Request, res: Response) => {
     try {
       const { text, language, speaker } = req.body;
       if (!text) return res.status(400).json({ error: "Text is required" });
@@ -3935,7 +3948,7 @@ Note: """${(transcript as string).trim()}"""`,
     }
   });
 
-  app.post("/api/arya/translate", async (req: Request, res: Response) => {
+  app.post("/api/arya/translate", requireUser, async (req: Request, res: Response) => {
     try {
       const { text, source_language, target_language } = req.body;
       if (!text) return res.status(400).json({ error: "Text is required" });
@@ -4426,9 +4439,9 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
   });
 
   // Goals API
-  app.get("/api/arya/goals", async (req: Request, res: Response) => {
+  app.get("/api/arya/goals", requireUser, async (req: Request, res: Response) => {
     try {
-      const tenantId = (req.query.tenant_id as string) || 'varah';
+      const tenantId = (req as any).userId as string;
       const status = req.query.status as string | undefined;
       const goals = await goalsEngine.getGoals(tenantId, status);
       res.json({ goals, total: goals.length });
@@ -4437,39 +4450,55 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
     }
   });
 
-  app.post("/api/arya/goals", async (req: Request, res: Response) => {
+  app.post("/api/arya/goals", requireUser, async (req: Request, res: Response) => {
     try {
-      const { tenant_id, title, description, steps, priority } = req.body;
-      const goal = await goalsEngine.createGoal(tenant_id || 'varah', title, description, steps, priority);
+      const userId = (req as any).userId as string;
+      const { title, description, steps, priority } = req.body;
+      if (typeof title !== "string" || !title.trim()) {
+        return res.status(400).json({ error: "Title is required" });
+      }
+      const goal = await goalsEngine.createGoal(userId, title.trim(), description, steps, priority);
       res.status(201).json(goal);
     } catch (error: any) {
       res.status(500).json({ error: "Something went wrong. Please try again." });
     }
   });
 
-  app.patch("/api/arya/goals/:id/status", async (req: Request, res: Response) => {
+  app.patch("/api/arya/goals/:id/status", requireUser, async (req: Request, res: Response) => {
     try {
+      const userId = (req as any).userId as string;
       const { status } = req.body;
-      const success = await goalsEngine.updateGoalStatus(req.params.id, status);
-      res.json({ success });
+      if (!["active", "completed", "paused", "cancelled"].includes(status)) {
+        return res.status(400).json({ error: "Invalid goal status" });
+      }
+      const success = await goalsEngine.updateGoalStatus(req.params.id, status, userId);
+      if (!success) return res.status(404).json({ error: "Goal not found" });
+      res.json({ success: true });
     } catch (error: any) {
       res.status(500).json({ error: "Something went wrong. Please try again." });
     }
   });
 
-  app.patch("/api/arya/goals/steps/:id/status", async (req: Request, res: Response) => {
+  app.patch("/api/arya/goals/steps/:id/status", requireUser, async (req: Request, res: Response) => {
     try {
+      const userId = (req as any).userId as string;
       const { status } = req.body;
-      const success = await goalsEngine.updateStepStatus(req.params.id, status);
-      res.json({ success });
+      if (!["pending", "in_progress", "completed", "skipped"].includes(status)) {
+        return res.status(400).json({ error: "Invalid step status" });
+      }
+      const success = await goalsEngine.updateStepStatus(req.params.id, status, userId);
+      if (!success) return res.status(404).json({ error: "Goal step not found" });
+      res.json({ success: true });
     } catch (error: any) {
       res.status(500).json({ error: "Something went wrong. Please try again." });
     }
   });
 
-  app.delete("/api/arya/goals/:id", async (req: Request, res: Response) => {
+  app.delete("/api/arya/goals/:id", requireUser, async (req: Request, res: Response) => {
     try {
-      await goalsEngine.deleteGoal(req.params.id);
+      const userId = (req as any).userId as string;
+      const deleted = await goalsEngine.deleteGoal(req.params.id, userId);
+      if (!deleted) return res.status(404).json({ error: "Goal not found" });
       res.json({ success: true });
     } catch (error: any) {
       res.status(500).json({ error: "Something went wrong. Please try again." });
@@ -4477,11 +4506,28 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
   });
 
   // Feedback API
-  app.post("/api/arya/feedback", async (req: Request, res: Response) => {
+  app.post("/api/arya/feedback", requireUser, async (req: Request, res: Response) => {
     try {
-      const { message_id, conversation_id, tenant_id, rating, correction_text, category } = req.body;
+      const userId = (req as any).userId as string;
+      const messageId = Number(req.body.message_id);
+      const conversationId = Number(req.body.conversation_id);
+      const { rating, correction_text, category } = req.body;
+      if (!Number.isInteger(messageId) || !Number.isInteger(conversationId)) {
+        return res.status(400).json({ error: "Valid message and conversation IDs are required" });
+      }
+      if (rating !== "up" && rating !== "down") {
+        return res.status(400).json({ error: "Invalid feedback rating" });
+      }
+      const conversation = await chatStorage.getConversation(conversationId);
+      if (!conversation || conversation.userId !== userId) {
+        return res.status(404).json({ error: "Conversation not found" });
+      }
+      const conversationMessages = await chatStorage.getMessagesByConversation(conversationId);
+      if (!conversationMessages.some(message => message.id === messageId && message.role === "assistant")) {
+        return res.status(404).json({ error: "Message not found" });
+      }
       const feedback = await feedbackEngine.submitFeedback(
-        message_id, conversation_id, tenant_id || 'varah', rating, correction_text, category
+        messageId, conversationId, userId, rating, correction_text, category
       );
       res.status(201).json(feedback);
     } catch (error: any) {
@@ -4489,9 +4535,9 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
     }
   });
 
-  app.get("/api/arya/feedback/stats", async (req: Request, res: Response) => {
+  app.get("/api/arya/feedback/stats", requireUser, async (req: Request, res: Response) => {
     try {
-      const tenantId = (req.query.tenant_id as string) || 'varah';
+      const tenantId = (req as any).userId as string;
       const stats = await feedbackEngine.getFeedbackStats(tenantId);
       res.json(stats);
     } catch (error: any) {
@@ -4513,9 +4559,9 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
   });
 
   // Insights API
-  app.get("/api/arya/insights", async (req: Request, res: Response) => {
+  app.get("/api/arya/insights", requireUser, async (req: Request, res: Response) => {
     try {
-      const tenantId = (req.query.tenant_id as string) || 'varah';
+      const tenantId = (req as any).userId as string;
       const insights = await insightsEngine.getActiveInsights(tenantId);
       res.json({ insights, total: insights.length });
     } catch (error: any) {
@@ -4523,9 +4569,9 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
     }
   });
 
-  app.post("/api/arya/insights/generate", async (req: Request, res: Response) => {
+  app.post("/api/arya/insights/generate", requireUser, async (req: Request, res: Response) => {
     try {
-      const tenantId = (req.body.tenant_id as string) || 'varah';
+      const tenantId = (req as any).userId as string;
       const insights = await insightsEngine.generateInsights(tenantId);
       res.json({ generated: insights.length, insights });
     } catch (error: any) {
@@ -4533,9 +4579,11 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
     }
   });
 
-  app.patch("/api/arya/insights/:id/dismiss", async (req: Request, res: Response) => {
+  app.patch("/api/arya/insights/:id/dismiss", requireUser, async (req: Request, res: Response) => {
     try {
-      await insightsEngine.dismissInsight(req.params.id);
+      const tenantId = (req as any).userId as string;
+      const dismissed = await insightsEngine.dismissInsight(req.params.id, tenantId);
+      if (!dismissed) return res.status(404).json({ error: "Insight not found" });
       res.json({ success: true });
     } catch (error: any) {
       res.status(500).json({ error: "Something went wrong. Please try again." });
@@ -4698,10 +4746,13 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
 
   app.get("/api/calendar/callback", async (req: Request, res: Response) => {
     try {
-      const { code, state: userId, error } = req.query as Record<string, string>;
-      if (error) return res.redirect(`/?calendar_error=${error}`);
-      if (!code || !userId) return res.redirect("/?calendar_error=missing_params");
-      const { handleCalendarCallback } = await import("./arya/google-calendar");
+      const code = typeof req.query.code === "string" ? req.query.code : "";
+      const state = typeof req.query.state === "string" ? req.query.state : "";
+      if (typeof req.query.error === "string") return res.redirect("/?calendar_error=oauth_denied");
+      if (!code || !state) return res.redirect("/?calendar_error=missing_params");
+      const { handleCalendarCallback, verifyCalendarOAuthState } = await import("./arya/google-calendar");
+      const userId = verifyCalendarOAuthState(state);
+      if (!userId) return res.redirect("/?calendar_error=invalid_state");
       const success = await handleCalendarCallback(code, userId);
       res.redirect(success ? "/?calendar_connected=1" : "/?calendar_error=callback_failed");
     } catch (error: any) {
@@ -4891,27 +4942,33 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
   });
 
   const handleRazorpayWebhook = async (req: Request, res: Response) => {
-    // Respond immediately so Razorpay doesn't retry due to timeout
-    res.json({ received: true });
     try {
+      if (!process.env.RAZORPAY_WEBHOOK_SECRET) {
+        console.error("[RAZORPAY WEBHOOK] RAZORPAY_WEBHOOK_SECRET is missing — refusing unsigned events");
+        return res.status(503).json({ error: "Webhook verification is not configured" });
+      }
+
       const signature = req.headers["x-razorpay-signature"] as string;
-      // Use the raw body buffer (captured in express.json verify callback) for signature verification
-      const rawBody = (req as any).rawBody
-        ? ((req as any).rawBody as Buffer).toString("utf8")
-        : JSON.stringify(req.body);
+      const rawBodyBuffer = (req as any).rawBody;
+      if (!Buffer.isBuffer(rawBodyBuffer)) {
+        console.error("[RAZORPAY WEBHOOK] Raw request body unavailable — refusing event");
+        return res.status(400).json({ error: "Webhook body could not be verified" });
+      }
+      const rawBody = rawBodyBuffer.toString("utf8");
 
       console.log(`[RAZORPAY WEBHOOK] Received event=${req.body?.event} sig=${signature ? "present" : "missing"}`);
 
-      if (process.env.RAZORPAY_WEBHOOK_SECRET) {
-        if (!signature || !verifyWebhookSignature(rawBody, signature)) {
-          console.warn("[RAZORPAY WEBHOOK] Invalid signature — rejecting");
-          return;
-        }
+      if (!signature || !verifyWebhookSignature(rawBody, signature)) {
+        console.warn("[RAZORPAY WEBHOOK] Invalid signature — rejecting");
+        return res.status(401).json({ error: "Invalid webhook signature" });
       }
+
       const event = req.body?.event;
       await handleWebhookEvent(event, req.body);
+      return res.json({ received: true });
     } catch (error: any) {
       console.error("[RAZORPAY WEBHOOK] Error:", error.message);
+      if (!res.headersSent) return res.status(500).json({ error: "Webhook processing failed" });
     }
   };
 
@@ -5158,7 +5215,16 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
         .orderBy(desc(aryaCommunityPosts.createdAt))
         .limit(50);
 
-      if (!userId) return res.json(posts.map((p) => ({ ...p, userReaction: null })));
+      const publicPost = (p: typeof posts[number], userReaction: string | null) => ({
+        id: p.id,
+        userName: p.userName,
+        content: p.content,
+        dayNumber: p.dayNumber,
+        reactionCount: p.reactionCount,
+        createdAt: p.createdAt,
+        userReaction,
+      });
+      if (!userId) return res.json(posts.map((p) => publicPost(p, null)));
 
       // Enrich with user reactions
       const postIds = posts.map((p) => p.id);
@@ -5172,7 +5238,7 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
         : [];
 
       const reactionMap = new Map(reactions.map((r) => [r.postId, r.reactionType]));
-      res.json(posts.map((p) => ({ ...p, userReaction: reactionMap.get(p.id) ?? null })));
+      res.json(posts.map((p) => publicPost(p, reactionMap.get(p.id) ?? null)));
     } catch {
       res.status(500).json({ error: "Failed to fetch posts" });
     }
