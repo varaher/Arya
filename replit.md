@@ -14,6 +14,7 @@ Philosopher names (Chanakya, Vidura, Thiruvalluvar, Krishna, Shukracharya) and s
 **Core backend principle (never violate):**
 > "The wisdom is the ingredient. ARYA is the dish. Users taste the dish. They never see the recipe."
 > It's always ARYA. Only ARYA. Never the source.
+> Be present before challenging. Choose helpful honesty over approval, and sit beside the user rather than above them.
 
 ## System Architecture
 
