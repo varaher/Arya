@@ -4085,6 +4085,10 @@ export default function AryaChat() {
     const openReminders = () => setShowReminders(true);
     const openVoice = () => {
       setIsTalkView(true);
+      if (!token) {
+        setShowUserAuth(true);
+        return;
+      }
       if (isMainFree) {
         setMainUpgradePrompt(UPGRADE_PROMPTS.voiceGate());
       } else {
@@ -4105,7 +4109,7 @@ export default function AryaChat() {
       window.removeEventListener("arya:launch-voice", openVoice);
       window.removeEventListener("arya:go-talk", focusTalk);
     };
-  }, [isMainFree]);
+  }, [isMainFree, token]);
 
   // Conversation limit state — drives banner (1-5 left) and block (0 left)
   const convRemaining: number | null = trialStatus?.conversationsRemaining ?? null;
@@ -4578,6 +4582,10 @@ export default function AryaChat() {
 
   const sendMessage = useCallback(async (text: string) => {
     if (!text.trim() || isStreaming) return;
+    if (!token) {
+      setShowUserAuth(true);
+      return;
+    }
     setIsTalkView(true);
 
     let convId = activeConversation;
@@ -4620,7 +4628,7 @@ export default function AryaChat() {
       const response = await fetch(`/api/arya/conversations/${convId}/messages`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ content: text, tenant_id: "varah", language: selectedLanguage, section: "chat", thinkingMode }),
+        body: JSON.stringify({ content: text, language: selectedLanguage, section: "chat", thinkingMode }),
       });
 
       if (!response.ok) {
@@ -4655,7 +4663,10 @@ export default function AryaChat() {
         }
         if (errorData.betaRestricted) {
           setBetaRestricted(true);
-          fetch(`/api/arya/conversations/${convId}`, { method: "DELETE" }).catch(() => {});
+          fetch(`/api/arya/conversations/${convId}`, {
+            method: "DELETE",
+            headers: token ? { "x-user-token": token } : {},
+          }).catch(() => {});
           setActiveConversation(null);
           queryClient.invalidateQueries({ queryKey: ["/api/arya/conversations"] });
           queryClient.removeQueries({ queryKey: ["/api/arya/conversations", convId] });
@@ -4779,7 +4790,7 @@ export default function AryaChat() {
         queryKey: ["/api/arya/conversations", convId],
       });
     }
-  }, [activeConversation, isStreaming, queryClient, createConversation, speakText, selectedLanguage]);
+  }, [activeConversation, isStreaming, queryClient, createConversation, speakText, selectedLanguage, token]);
 
   const handleStoryOffer = useCallback(async (rasa: string) => {
     setPendingStoryRasa(null);
@@ -5164,7 +5175,7 @@ export default function AryaChat() {
       const response = await fetch(`/api/arya/conversations/${convId}/voice`, {
         method: "POST",
         headers: voiceHeaders,
-        body: JSON.stringify({ audio: base64Audio, tenant_id: "varah", language: selectedLanguage }),
+        body: JSON.stringify({ audio: base64Audio, language: selectedLanguage }),
       });
 
       const streamReader = response.body?.getReader();
@@ -6577,7 +6588,7 @@ export default function AryaChat() {
               {/* Talk to ARYA — full-width featured card */}
               <motion.button
                 data-testid="button-suggestion-talk"
-                onClick={() => { if (isMainFree) { setMainUpgradePrompt(UPGRADE_PROMPTS.voiceGate()); return; } setShowVoiceMode(true); }}
+                onClick={() => { if (!token) { setShowUserAuth(true); return; } if (isMainFree) { setMainUpgradePrompt(UPGRADE_PROMPTS.voiceGate()); return; } setShowVoiceMode(true); }}
                 className="col-span-1 sm:col-span-2 text-left px-4 py-3 rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-gradient-to-r from-emerald-50/80 to-green-50/60 dark:from-emerald-950/40 dark:to-green-950/30 hover:from-emerald-50 hover:to-green-50 dark:hover:from-emerald-950/60 dark:hover:to-green-950/50 hover:border-emerald-300 dark:hover:border-emerald-700 transition-all group"
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -7179,7 +7190,7 @@ export default function AryaChat() {
                       <div className="h-px bg-gray-100 dark:bg-slate-700 mx-2 my-0.5" />
                       {/* Live voice */}
                       <button data-testid="button-voice-chat"
-                        onClick={() => { if (isMainFree) { setShowToolMore(false); setMainUpgradePrompt(UPGRADE_PROMPTS.voiceGate()); return; } setShowVoiceMode(true); setShowToolMore(false); }}
+                        onClick={() => { if (!token) { setShowToolMore(false); setShowUserAuth(true); return; } if (isMainFree) { setShowToolMore(false); setMainUpgradePrompt(UPGRADE_PROMPTS.voiceGate()); return; } setShowVoiceMode(true); setShowToolMore(false); }}
                         disabled={isStreaming || isRecording}
                         className="w-full text-left px-4 py-3 text-sm flex items-center gap-3 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-700 dark:text-gray-200 disabled:opacity-50 transition-colors"
                       >
@@ -7355,6 +7366,10 @@ export default function AryaChat() {
           token={token}
           activeConversation={activeConversation}
           onConversationCreated={(id) => setActiveConversation(id)}
+          onLoginRequired={() => {
+            setShowVoiceMode(false);
+            setShowUserAuth(true);
+          }}
         />,
         document.body
       )}
@@ -7789,12 +7804,14 @@ function VoiceConversationMode({
   token,
   activeConversation,
   onConversationCreated,
+  onLoginRequired,
 }: {
   onClose: () => void;
   selectedLanguage: string;
   token: string | null;
   activeConversation: number | null;
   onConversationCreated: (id: number) => void;
+  onLoginRequired: () => void;
 }) {
   const [phase, setPhase] = useState<VoicePhase>("idle");
   const [transcript, setTranscript] = useState("");
@@ -7890,6 +7907,10 @@ function VoiceConversationMode({
   }, [stopAllMedia]);
 
   const startListening = useCallback(async () => {
+    if (!token) {
+      onLoginRequired();
+      return;
+    }
     if (!activeRef.current) return;
     if (abortRef.current) { try { abortRef.current.abort(); } catch {} abortRef.current = null; }
     if (autoListenTimerRef.current) { clearTimeout(autoListenTimerRef.current); autoListenTimerRef.current = null; }
@@ -8013,7 +8034,7 @@ function VoiceConversationMode({
       }
       setPhase("idle");
     }
-  }, []);
+  }, [token, onLoginRequired]);
 
   const processRecording = useCallback(async () => {
     if (!activeRef.current) return;
@@ -8113,7 +8134,7 @@ function VoiceConversationMode({
       const fetchRes = await fetch(`/api/arya/conversations/${convId}/voice`, {
         method: "POST",
         headers: fetchHeaders,
-        body: JSON.stringify({ audio: base64Audio, tenant_id: "varah" }),
+        body: JSON.stringify({ audio: base64Audio }),
         signal: abortController.signal,
       });
 
@@ -8622,7 +8643,11 @@ function VoiceConversationMode({
                       <button
                         data-testid="btn-voice-thumbup"
                         onClick={() => {
-                          fetch(`/api/arya/voice-quality/${lastVoiceLogId}/rate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rating: 1 }) });
+                          fetch(`/api/arya/voice-quality/${lastVoiceLogId}/rate`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json", ...(token ? { "x-user-token": token } : {}) },
+                            body: JSON.stringify({ rating: 1 }),
+                          });
                           setLastRating(1);
                         }}
                         title="Good response"
@@ -8631,7 +8656,11 @@ function VoiceConversationMode({
                       <button
                         data-testid="btn-voice-thumbdown"
                         onClick={() => {
-                          fetch(`/api/arya/voice-quality/${lastVoiceLogId}/rate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rating: -1 }) });
+                          fetch(`/api/arya/voice-quality/${lastVoiceLogId}/rate`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json", ...(token ? { "x-user-token": token } : {}) },
+                            body: JSON.stringify({ rating: -1 }),
+                          });
                           setLastRating(-1);
                         }}
                         title="Poor response"

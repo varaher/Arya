@@ -1989,7 +1989,7 @@ export async function registerRoutes(
 
   app.get("/api/arya/conversations/:id", requireUser, async (req: Request, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(String(req.params.id), 10);
       const userId = (req as any).userId as string;
       const conversation = await chatStorage.getConversation(id);
       if (!conversation || conversation.userId !== userId) {
@@ -2007,7 +2007,7 @@ export async function registerRoutes(
 
   app.patch("/api/arya/conversations/:id", requireUser, async (req: Request, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(String(req.params.id), 10);
       const userId = (req as any).userId as string;
       const { title } = req.body;
       if (!title || typeof title !== "string" || !title.trim()) {
@@ -2025,7 +2025,7 @@ export async function registerRoutes(
 
   app.patch("/api/arya/conversations/:id/pin", requireUser, async (req: Request, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(String(req.params.id), 10);
       const userId = (req as any).userId as string;
       const { isPinned } = req.body;
       const conv = await chatStorage.getConversation(id);
@@ -2040,7 +2040,7 @@ export async function registerRoutes(
 
   app.delete("/api/arya/conversations/:id", requireUser, async (req: Request, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(String(req.params.id), 10);
       const userId = (req as any).userId as string;
       const conversation = await chatStorage.getConversation(id);
       if (!conversation || conversation.userId !== userId) {
@@ -2188,7 +2188,7 @@ export async function registerRoutes(
   // Start a rehearsal conversation — ARYA plays a persona so the user can practise
   app.post("/api/arya/conversations/:id/start-rehearsal", requireUser, async (req: Request, res: Response) => {
     try {
-      const conversationId = parseInt(req.params.id);
+      const conversationId = parseInt(String(req.params.id), 10);
       const { persona, situation, difficulty } = req.body;
       const userId = (req as any).userId as string;
 
@@ -2224,7 +2224,7 @@ export async function registerRoutes(
   // Get coaching feedback for a rehearsal conversation + exit rehearsal mode
   app.post("/api/arya/conversations/:id/rehearsal-feedback", requireUser, async (req: Request, res: Response) => {
     try {
-      const conversationId = parseInt(req.params.id);
+      const conversationId = parseInt(String(req.params.id), 10);
       const userId = (req as any).userId as string;
 
       const conv = await chatStorage.getConversation(conversationId);
@@ -2267,7 +2267,7 @@ export async function registerRoutes(
   // Text chat: send message, get streaming AI response with knowledge context
   app.post("/api/arya/conversations/:id/messages", requireUser, async (req: Request, res: Response) => {
     try {
-      const conversationId = parseInt(req.params.id);
+      const conversationId = parseInt(String(req.params.id), 10);
       const { content, language, section, thinkingMode } = req.body;
       const userId = (req as any).userId as string;
       const tenantId = userId;
@@ -2484,7 +2484,7 @@ export async function registerRoutes(
   // Supports multilingual via Sarvam AI: Indian language audio → transcribe → translate to English → ARYA → translate back → TTS
   app.post("/api/arya/conversations/:id/voice", requireUser, async (req: Request, res: Response) => {
     try {
-      const conversationId = parseInt(req.params.id);
+      const conversationId = parseInt(String(req.params.id), 10);
       const { audio, language } = req.body;
       const userId = (req as any).userId as string;
       const tenantId = userId;
@@ -3564,12 +3564,17 @@ Note: """${(transcript as string).trim()}"""`,
     }
   });
 
-  app.post("/api/arya/voice-quality/:logId/rate", optionalUser, async (req: Request, res: Response) => {
+  app.post("/api/arya/voice-quality/:logId/rate", requireUser, async (req: Request, res: Response) => {
     try {
-      const { logId } = req.params;
+      const logId = String(req.params.logId || "");
       const { rating } = req.body;
       if (!logId || (rating !== 1 && rating !== -1)) return res.status(400).json({ error: "Invalid rating" });
-      await db.update(aryaVoiceQualityLog).set({ userRating: rating }).where(eq(aryaVoiceQualityLog.id, logId));
+      const userId = (req as any).userId as string;
+      const [updated] = await db.update(aryaVoiceQualityLog)
+        .set({ userRating: rating })
+        .where(and(eq(aryaVoiceQualityLog.id, logId), eq(aryaVoiceQualityLog.userId, userId)))
+        .returning({ id: aryaVoiceQualityLog.id });
+      if (!updated) return res.status(404).json({ error: "Voice feedback not found" });
       res.json({ ok: true });
     } catch {
       res.status(500).json({ error: "Failed to save rating" });
@@ -3578,7 +3583,7 @@ Note: """${(transcript as string).trim()}"""`,
 
   app.post("/api/arya/conversations/:id/scan", requireUser, async (req: Request, res: Response) => {
     try {
-      const conversationId = parseInt(req.params.id as string);
+      const conversationId = parseInt(String(req.params.id), 10);
       const { image, mimeType = "image/jpeg", filename, question, language } = req.body;
       const userId = (req as any).userId as string;
 
@@ -4471,7 +4476,7 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
       if (!["active", "completed", "paused", "cancelled"].includes(status)) {
         return res.status(400).json({ error: "Invalid goal status" });
       }
-      const success = await goalsEngine.updateGoalStatus(req.params.id, status, userId);
+      const success = await goalsEngine.updateGoalStatus(String(req.params.id), status, userId);
       if (!success) return res.status(404).json({ error: "Goal not found" });
       res.json({ success: true });
     } catch (error: any) {
@@ -4486,7 +4491,7 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
       if (!["pending", "in_progress", "completed", "skipped"].includes(status)) {
         return res.status(400).json({ error: "Invalid step status" });
       }
-      const success = await goalsEngine.updateStepStatus(req.params.id, status, userId);
+      const success = await goalsEngine.updateStepStatus(String(req.params.id), status, userId);
       if (!success) return res.status(404).json({ error: "Goal step not found" });
       res.json({ success: true });
     } catch (error: any) {
@@ -4497,7 +4502,7 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
   app.delete("/api/arya/goals/:id", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId as string;
-      const deleted = await goalsEngine.deleteGoal(req.params.id, userId);
+      const deleted = await goalsEngine.deleteGoal(String(req.params.id), userId);
       if (!deleted) return res.status(404).json({ error: "Goal not found" });
       res.json({ success: true });
     } catch (error: any) {
@@ -4582,7 +4587,7 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
   app.patch("/api/arya/insights/:id/dismiss", requireUser, async (req: Request, res: Response) => {
     try {
       const tenantId = (req as any).userId as string;
-      const dismissed = await insightsEngine.dismissInsight(req.params.id, tenantId);
+      const dismissed = await insightsEngine.dismissInsight(String(req.params.id), tenantId);
       if (!dismissed) return res.status(404).json({ error: "Insight not found" });
       res.json({ success: true });
     } catch (error: any) {
