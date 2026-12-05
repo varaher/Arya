@@ -21,6 +21,7 @@ import {
 } from "@shared/schema";
 import { eq, and, gte, lte, desc, isNull, ne } from "drizzle-orm";
 import { getUpcomingEvents } from "./google-calendar";
+import { istDayBounds, istClock } from "./time-context";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -172,10 +173,8 @@ function isDueThisWeek(g: { dueDate?: Date | null; targetDate?: Date | null; isC
 
 export async function buildUserContext(userId: string, tenantId = userId): Promise<UserContext> {
   const now = new Date();
-  const todayStart = new Date(now);
-  todayStart.setHours(0, 0, 0, 0);
-  const todayEnd = new Date(now);
-  todayEnd.setHours(23, 59, 59, 999);
+  // Day boundaries and time-of-day are India time (Asia/Kolkata), not server time.
+  const { start: todayStart, end: todayEnd } = istDayBounds(now);
   const weekAgo = new Date(now);
   weekAgo.setDate(weekAgo.getDate() - 7);
   const next24h = new Date(now);
@@ -341,11 +340,7 @@ export async function buildUserContext(userId: string, tenantId = userId): Promi
   const openDecisions = nitiRows.filter(s => !s.userDecision && s.status === "active");
 
   // ── Process calendar ─────────────────────────────────────────────────────────
-  const tomorrowStart = new Date(now);
-  tomorrowStart.setDate(tomorrowStart.getDate() + 1);
-  tomorrowStart.setHours(0, 0, 0, 0);
-  const tomorrowEnd = new Date(tomorrowStart);
-  tomorrowEnd.setHours(23, 59, 59, 999);
+  const { start: tomorrowStart, end: tomorrowEnd } = istDayBounds(now, 1);
 
   const normEvent = (e: any) => ({
     summary: e.summary || e.title || "Event",
@@ -377,8 +372,7 @@ export async function buildUserContext(userId: string, tenantId = userId): Promi
     : null;
 
   // ── Time context ───────────────────────────────────────────────────────────────
-  const hour = now.getHours();
-  const dow = now.getDay();
+  const { hour, dayOfWeek: dow } = istClock(now);
 
   // ─── Build prompt blocks ──────────────────────────────────────────────────────
 
@@ -563,8 +557,7 @@ export async function getProactiveAlerts(userId: string): Promise<ProactiveAlert
   const alerts: ProactiveAlert[] = [];
 
   const now = new Date();
-  const todayStart = new Date(now);
-  todayStart.setHours(0, 0, 0, 0);
+  const { start: todayStart } = istDayBounds(now);
 
   const [overdueGoals, openNiti, todayMood] = await Promise.all([
     db.select({ title: aryaGoals.title, dueDate: aryaGoals.dueDate, targetDate: aryaGoals.targetDate })
@@ -600,7 +593,7 @@ export async function getProactiveAlerts(userId: string): Promise<ProactiveAlert
     });
   }
 
-  if (todayMood.length === 0 && now.getHours() >= 9) {
+  if (todayMood.length === 0 && istClock(now).hour >= 9) {
     alerts.push({
       type: "mood_missing",
       message: "You haven't checked in your mood today. Takes 5 seconds.",

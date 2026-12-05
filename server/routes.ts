@@ -10,6 +10,8 @@ import { LearningEngine } from "./arya/learning-engine";
 import { NeuralLinkEngine } from "./arya/neural-link-engine";
 import { generateAryaResponse, memoryEngine, type ChatMessage } from "./arya/chat-engine";
 import { GoalsEngine } from "./arya/goals-engine";
+import { istDayBounds } from "./arya/time-context";
+import { detectCrisisRisk, getCrisisSupportBlock, logCrisisFlag } from "./arya/crisis-safeguard";
 import { FeedbackEngine } from "./arya/feedback-engine";
 import { getCacheQualityReport } from "./arya/response-quality-scorer";
 import { sarvamLangToShort, autoUpdateLanguagePreference, clearLanguageCache } from "./arya/language-detector";
@@ -557,7 +559,7 @@ export async function registerRoutes(
     const user = await requireUserAuth(req, res);
     if (!user) return;
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const updates: Record<string, any> = {};
       if (req.body.isActive !== undefined) updates.isActive = req.body.isActive;
       if (req.body.title !== undefined) updates.title = req.body.title;
@@ -580,7 +582,7 @@ export async function registerRoutes(
     if (!user) return;
     try {
       await db.delete(aryaReminders)
-        .where(and(eq(aryaReminders.id, req.params.id), eq(aryaReminders.userId, user.id)));
+        .where(and(eq(aryaReminders.id, String(req.params.id)), eq(aryaReminders.userId, user.id)));
       res.json({ success: true });
     } catch (err: any) {
       res.status(500).json({ error: "Failed to delete reminder" });
@@ -985,7 +987,8 @@ export async function registerRoutes(
   }
 
   function requireUser(req: Request, res: Response, next: Function) {
-    const authHeader = req.headers["x-user-token"] as string;
+    const bearer = req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7) : undefined;
+    const authHeader = (req.headers["x-user-token"] as string) || bearer;
     if (!authHeader) {
       return res.status(401).json({ error: "Authentication required" });
     }
@@ -1031,9 +1034,7 @@ export async function registerRoutes(
 
         const totalMinutes = voiceSessions.reduce((sum, s) => sum + Math.round(s.durationSeconds / 60), 0);
         const todaySessions = voiceSessions.filter(s => {
-          const today = new Date();
-          today.setHours(0, 0, 0, 0);
-          return s.startedAt >= today;
+          return s.startedAt >= istDayBounds().start;
         });
         const todayMinutes = todaySessions.reduce((sum, s) => sum + Math.round(s.durationSeconds / 60), 0);
 
@@ -1145,18 +1146,20 @@ export async function registerRoutes(
   // Goal hygiene — keep / pause / release
   app.post("/api/user/goals/:goalId/hygiene", requireUser, async (req: Request, res: Response) => {
     const userId = (req as any).userId;
-    const { goalId } = req.params;
+    const goalId = String(req.params.goalId);
     const { action } = req.body; // 'keep' | 'pause' | 'release'
     try {
+      let result: any;
       if (action === 'keep') {
-        await db.execute(sql`UPDATE arya_goals SET hygiene_at = NOW() WHERE id = ${goalId} AND user_id = ${userId}`);
+        result = await db.execute(sql`UPDATE arya_goals SET hygiene_at = NOW() WHERE id = ${goalId} AND user_id = ${userId} RETURNING id`);
       } else if (action === 'pause') {
-        await db.execute(sql`UPDATE arya_goals SET status = 'paused', hygiene_at = NOW() WHERE id = ${goalId} AND user_id = ${userId}`);
+        result = await db.execute(sql`UPDATE arya_goals SET status = 'paused', hygiene_at = NOW() WHERE id = ${goalId} AND user_id = ${userId} RETURNING id`);
       } else if (action === 'release') {
-        await db.execute(sql`DELETE FROM arya_goals WHERE id = ${goalId} AND user_id = ${userId}`);
+        result = await db.execute(sql`DELETE FROM arya_goals WHERE id = ${goalId} AND user_id = ${userId} RETURNING id`);
       } else {
         return res.status(400).json({ error: "action must be keep | pause | release" });
       }
+      if (!result?.rows?.length) return res.status(404).json({ error: "Goal not found" });
       res.json({ success: true });
     } catch (err: any) {
       res.status(500).json({ error: "Failed to apply hygiene action" });
@@ -1211,7 +1214,7 @@ export async function registerRoutes(
   app.patch("/api/user/goals/:goalId", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
-      const { goalId } = req.params;
+      const goalId = String(req.params.goalId);
       const {
         status, title, description, dailyTargetMinutes, reminderTime,
         dueDate, reminderAt, recurrence, peopleInvolved, contextNote,
@@ -1255,7 +1258,7 @@ export async function registerRoutes(
   app.delete("/api/user/goals/:goalId", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
-      const { goalId } = req.params;
+      const goalId = String(req.params.goalId);
       const [goal] = await db.select().from(aryaGoals)
         .where(and(eq(aryaGoals.id, goalId), eq(aryaGoals.userId, userId)))
         .limit(1);
@@ -1297,7 +1300,7 @@ export async function registerRoutes(
   app.post("/api/user/voice-session/:sessionId/end", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
-      const { sessionId } = req.params;
+      const sessionId = String(req.params.sessionId);
       const { durationSeconds, messageCount } = req.body;
 
       const [session] = await db.select().from(aryaVoiceSessions)
@@ -1322,8 +1325,7 @@ export async function registerRoutes(
           const [goal] = await db.select().from(aryaGoals)
             .where(eq(aryaGoals.id, session.goalId)).limit(1);
           if (goal && goal.dailyTargetMinutes) {
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
+            const today = istDayBounds().start;
             const todaySessions = await db.select().from(aryaVoiceSessions)
               .where(and(
                 eq(aryaVoiceSessions.userId, userId),
@@ -1381,7 +1383,7 @@ export async function registerRoutes(
       const userId = (req as any).userId;
       await db.update(aryaNotifications)
         .set({ isRead: true })
-        .where(and(eq(aryaNotifications.id, req.params.id), eq(aryaNotifications.userId, userId)));
+        .where(and(eq(aryaNotifications.id, String(req.params.id)), eq(aryaNotifications.userId, userId)));
       res.json({ success: true });
     } catch (error) {
       res.status(500).json({ error: "Failed to mark notification as read" });
@@ -1692,7 +1694,7 @@ export async function registerRoutes(
   // Get all knowledge by domain
   app.get("/api/knowledge/domain/:domain", requireAdmin, async (req: Request, res: Response) => {
     try {
-      const domain = req.params.domain as any;
+      const domain = String(req.params.domain) as any;
       const tenantId = req.query.tenant_id as string || 'varah';
       
       const units = await retriever.getByDomain(tenantId, domain, 50);
@@ -1744,7 +1746,7 @@ export async function registerRoutes(
   // Approve a draft (promote to published knowledge)
   app.post("/api/learning/drafts/:id/approve", requireAdmin, async (req: Request, res: Response) => {
     try {
-      const draftId = req.params.id as string;
+      const draftId = String(req.params.id) as string;
       const reviewedBy = (req.body.reviewed_by as string) || 'admin';
       const success = await learningEngine.approveDraft(draftId, reviewedBy);
       
@@ -1762,7 +1764,7 @@ export async function registerRoutes(
   // Reject a draft
   app.post("/api/learning/drafts/:id/reject", requireAdmin, async (req: Request, res: Response) => {
     try {
-      const draftId = req.params.id as string;
+      const draftId = String(req.params.id) as string;
       const reviewedBy = (req.body.reviewed_by as string) || 'admin';
       await learningEngine.rejectDraft(draftId, reviewedBy);
       res.json({ message: 'Draft rejected', id: draftId });
@@ -1814,7 +1816,7 @@ export async function registerRoutes(
 
   app.post("/api/arya/knowledge-gaps/:id/approve", requireAdmin, async (req: Request, res: Response) => {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const { approved_response } = req.body;
       const tenantId = req.query.tenant_id as string || 'varah';
 
@@ -1850,7 +1852,7 @@ export async function registerRoutes(
 
   app.post("/api/arya/knowledge-gaps/:id/reject", requireAdmin, async (req: Request, res: Response) => {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       await db.execute(sql`
         UPDATE arya_query_patterns
         SET is_gap = false
@@ -1918,9 +1920,9 @@ export async function registerRoutes(
   app.get("/api/neural-link/unit/:unitId", requireAdmin, async (req: Request, res: Response) => {
     try {
       const tenantId = req.query.tenant_id as string || 'varah';
-      const links = await neuralLinkEngine.getLinksForUnit(tenantId, req.params.unitId as string);
+      const links = await neuralLinkEngine.getLinksForUnit(tenantId, String(req.params.unitId) as string);
       res.json({
-        unitId: req.params.unitId,
+        unitId: String(req.params.unitId),
         connections: links.map(l => ({
           linkId: l.link.id,
           connectedUnit: {
@@ -2359,9 +2361,17 @@ export async function registerRoutes(
         res.write(`data: ${JSON.stringify({ type: "meta", mode: "rehearsal", icon: "🎭" })}\n\n`);
 
         let fullResponse = "";
-        for await (const chunk of streamRehearsalResponse(content, history, { persona, situation, exchangeCount, difficulty })) {
+        for await (const chunk of streamRehearsalResponse(content, history.filter((m): m is ChatMessage & { role: "user" | "assistant" } => m.role === "user" || m.role === "assistant"), { persona, situation, exchangeCount, difficulty })) {
           fullResponse += chunk;
           res.write(`data: ${JSON.stringify({ content: chunk })}\n\n`);
+        }
+
+        // Crisis safeguard applies in rehearsal mode too — the persona must never hide the helpline.
+        if (detectCrisisRisk(content)) {
+          logCrisisFlag();
+          const supportChunk = `\n\n${getCrisisSupportBlock(language, content)}`;
+          fullResponse += supportChunk;
+          res.write(`data: ${JSON.stringify({ content: supportChunk })}\n\n`);
         }
 
         await chatStorage.createMessage(conversationId, "assistant", fullResponse);
@@ -2374,6 +2384,10 @@ export async function registerRoutes(
       const studyIntent = userId ? detectStudyIntent(content) : null;
       const studyNotesAddition = studyIntent ? buildStudyNotesPromptAddition(studyIntent) : undefined;
 
+      // Deterministic crisis check BEFORE the LLM call — never blocks the reply.
+      const crisisFlag = detectCrisisRisk(content);
+      if (crisisFlag) logCrisisFlag();
+
       const { stream, meta } = await generateAryaResponse(content, history, tenantId, conversationId, userId, false, undefined, language, section || "chat", thinkingMode || "default", studyNotesAddition);
       let fullResponse = "";
 
@@ -2382,6 +2396,12 @@ export async function registerRoutes(
       for await (const chunk of stream) {
         fullResponse += chunk;
         res.write(`data: ${JSON.stringify({ content: chunk })}\n\n`);
+      }
+
+      if (crisisFlag) {
+        const supportChunk = `\n\n${getCrisisSupportBlock(language, content)}`;
+        fullResponse += supportChunk;
+        res.write(`data: ${JSON.stringify({ content: supportChunk })}\n\n`);
       }
 
       // Parse + strip any [STORY_MOMENT: rasa] tag before storing
@@ -2666,6 +2686,10 @@ export async function registerRoutes(
           .catch(() => {});
       }
 
+      // Deterministic crisis check BEFORE the LLM call — never blocks the reply.
+      const crisisFlag = detectCrisisRisk(queryForArya) || detectCrisisRisk(userTranscript);
+      if (crisisFlag) logCrisisFlag();
+
       const { stream, meta } = await generateAryaResponse(
         queryForArya, history,
         voiceUserId || tenantId,
@@ -2681,15 +2705,27 @@ export async function registerRoutes(
         res.write(`data: ${JSON.stringify({ type: "assistant", content: chunk })}\n\n`);
       }
 
+      const crisisSupportBlock = crisisFlag ? getCrisisSupportBlock(detectedLanguage, userTranscript) : "";
+      if (crisisSupportBlock) {
+        const supportChunk = `\n\n${crisisSupportBlock}`;
+        fullResponse += supportChunk;
+        res.write(`data: ${JSON.stringify({ type: "assistant", content: supportChunk })}\n\n`);
+      }
+
       await chatStorage.createMessage(conversationId, "assistant", fullResponse);
 
       // ── TTS: always try to speak — Sarvam for Indian langs, OpenAI as universal fallback ──
-      const ttsText = fullResponse
-        .replace(/[#*_`~>\[\]()!|]/g, "")
+      const cleanForSpeech = (text: string) => text
+        .replace(/[#*_`~>\[\]()!|•]/g, "")
         .replace(/\n{2,}/g, " ")
         .replace(/\n/g, " ")
-        .trim()
-        .slice(0, 500);
+        .trim();
+      // When the crisis flag fired, the helpline block is always spoken in full.
+      const spokenSupport = crisisSupportBlock ? cleanForSpeech(crisisSupportBlock) : "";
+      const replyOnly = crisisSupportBlock ? fullResponse.slice(0, fullResponse.length - crisisSupportBlock.length) : fullResponse;
+      const ttsText = spokenSupport
+        ? `${cleanForSpeech(replyOnly).slice(0, Math.max(0, 500 - spokenSupport.length - 1))} ${spokenSupport}`.trim()
+        : cleanForSpeech(fullResponse).slice(0, 500);
 
       if (ttsText.length > 2) {
         let ttsAudioBase64 = "";
@@ -2880,8 +2916,7 @@ export async function registerRoutes(
   app.get("/api/user/mood/today", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
+      const { start: todayStart } = istDayBounds();
       const [checkin] = await db.select().from(aryaMoodCheckins)
         .where(and(eq(aryaMoodCheckins.userId, userId), sql`${aryaMoodCheckins.createdAt} >= ${todayStart}`))
         .orderBy(desc(aryaMoodCheckins.createdAt))
@@ -2945,7 +2980,7 @@ export async function registerRoutes(
   app.delete("/api/user/health/readings/:id", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
-      await db.delete(aryaHealthReadings).where(and(eq(aryaHealthReadings.id, req.params.id), eq(aryaHealthReadings.userId, userId)));
+      await db.delete(aryaHealthReadings).where(and(eq(aryaHealthReadings.id, String(req.params.id)), eq(aryaHealthReadings.userId, userId)));
       res.json({ ok: true });
     } catch (err: any) {
       res.status(500).json({ error: "Failed to delete reading" });
@@ -3194,7 +3229,7 @@ Note: """${(transcript as string).trim()}"""`,
   app.post("/api/user/voice-notes/:id/save-tasks", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
-      const { id } = req.params;
+      const id = String(req.params.id);
       const [note] = await db.select().from(aryaVoiceNotes)
         .where(and(eq(aryaVoiceNotes.id, id), eq(aryaVoiceNotes.userId, userId))).limit(1);
       if (!note) return res.status(404).json({ error: "Note not found" });
@@ -3262,7 +3297,7 @@ Note: """${(transcript as string).trim()}"""`,
   app.get("/api/user/voice-notes/:id/audio", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
-      const { id } = req.params;
+      const id = String(req.params.id);
       const [note] = await db.select({
         audioData: (aryaVoiceNotes as any).audioData,
         mimeType: (aryaVoiceNotes as any).mimeType,
@@ -3283,7 +3318,7 @@ Note: """${(transcript as string).trim()}"""`,
   app.delete("/api/user/voice-notes/:id", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
-      const { id } = req.params;
+      const id = String(req.params.id);
       await db.delete(aryaVoiceNotes)
         .where(and(eq(aryaVoiceNotes.id, id), eq(aryaVoiceNotes.userId, userId)));
       res.json({ success: true });
@@ -3401,7 +3436,7 @@ Note: """${(transcript as string).trim()}"""`,
   app.post("/api/user/voice-notes/:id/save-doc-goal", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
-      const { id } = req.params;
+      const id = String(req.params.id);
       const { task } = req.body;
       if (!task) return res.status(400).json({ error: "task required" });
 
@@ -3437,7 +3472,7 @@ Note: """${(transcript as string).trim()}"""`,
   app.post("/api/user/voice-notes/:id/save-all-doc-goals", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
-      const { id } = req.params;
+      const id = String(req.params.id);
 
       const [note] = await db.select().from(aryaVoiceNotes)
         .where(and(eq(aryaVoiceNotes.id, id), eq(aryaVoiceNotes.userId, userId))).limit(1);
@@ -3486,7 +3521,7 @@ Note: """${(transcript as string).trim()}"""`,
   app.post("/api/user/voice-notes/:id/set-doc-reminder", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
-      const { id } = req.params;
+      const id = String(req.params.id);
       const { label, dateText, isoDate } = req.body;
       if (!label) return res.status(400).json({ error: "label required" });
 
@@ -3523,7 +3558,7 @@ Note: """${(transcript as string).trim()}"""`,
   app.post("/api/user/voice-notes/:id/set-all-doc-reminders", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
-      const { id } = req.params;
+      const id = String(req.params.id);
 
       const [note] = await db.select().from(aryaVoiceNotes)
         .where(and(eq(aryaVoiceNotes.id, id), eq(aryaVoiceNotes.userId, userId))).limit(1);
@@ -3891,7 +3926,7 @@ Note: """${(transcript as string).trim()}"""`,
           ),
         ]);
         let detected = result.languageCode || lang;
-        if (detected === "ur-IN" || detected === "ur") detected = "hi-IN" as SarvamLanguageCode;
+        if ((detected as string) === "ur-IN" || (detected as string) === "ur") detected = "hi-IN" as SarvamLanguageCode;
         transcript = result.transcript?.trim() || "";
 
         // Detect transliterated English written in Indian script — Sarvam sometimes
@@ -4012,7 +4047,7 @@ Note: """${(transcript as string).trim()}"""`,
   app.post("/api/keys/:id/revoke", requireAdmin, async (req: Request, res: Response) => {
     try {
       const tenantId = (req.body.tenant_id as string) || "varah";
-      const success = await revokeApiKey(req.params.id, tenantId);
+      const success = await revokeApiKey(String(req.params.id), tenantId);
       if (success) {
         res.json({ message: "API key revoked" });
       } else {
@@ -4026,7 +4061,7 @@ Note: """${(transcript as string).trim()}"""`,
   app.delete("/api/keys/:id", requireAdmin, async (req: Request, res: Response) => {
     try {
       const tenantId = (req.query.tenant_id as string) || "varah";
-      const success = await deleteApiKey(req.params.id, tenantId);
+      const success = await deleteApiKey(String(req.params.id), tenantId);
       if (success) {
         res.status(204).send();
       } else {
@@ -4040,7 +4075,7 @@ Note: """${(transcript as string).trim()}"""`,
   app.get("/api/keys/:id/usage", requireAdmin, async (req: Request, res: Response) => {
     try {
       const days = parseInt((req.query.days as string) || "7");
-      const usage = await getApiKeyUsage(req.params.id, days);
+      const usage = await getApiKeyUsage(String(req.params.id), days);
       res.json({ usage, total: usage.length });
     } catch (error: any) {
       res.status(500).json({ error: "Something went wrong. Please try again." });
@@ -4379,7 +4414,7 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
         if (parsed.quote) result = { quote: parsed.quote };
       } catch {}
 
-      const entry = { quote: result.quote, date: today };
+      const entry = { quote: result.quote, source: "", date: today };
       dailyQuoteCache.set(cacheKey, entry);
 
       // Clear old cache entries (keep last 200)
@@ -4425,7 +4460,7 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
   app.delete("/api/arya/memory/:id", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId as string;
-      await memoryEngine.deleteMemoryForUser(req.params.id, userId);
+      await memoryEngine.deleteMemoryForUser(String(req.params.id), userId);
       res.json({ success: true });
     } catch (error: any) {
       res.status(500).json({ error: "Something went wrong. Please try again." });
@@ -4830,7 +4865,7 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
       const updates: any = {};
       if (status) updates.status = status;
       if (adminNotes !== undefined) updates.adminNotes = adminNotes;
-      await db.update(aryaUserFeedback).set(updates).where(eq(aryaUserFeedback.id, req.params.id));
+      await db.update(aryaUserFeedback).set(updates).where(eq(aryaUserFeedback.id, String(req.params.id)));
       res.json({ success: true });
     } catch (error: any) {
       res.status(500).json({ error: "Failed to update feedback" });
@@ -5278,7 +5313,7 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
   app.post("/api/community/posts/:id/react", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId as string;
-      const postId = req.params.id;
+      const postId = String(req.params.id);
       const reactionType = req.body.reactionType ?? "cheer";
 
       const [existing] = await db.select().from(aryaCommunityReactions)
@@ -5696,7 +5731,7 @@ Be honest. Be brief. No padding. Write like someone who was present in the room.
   // Public reflection page — no auth required
   app.get("/api/reflection/:token", async (req: Request, res: Response) => {
     try {
-      const { token } = req.params;
+      const token = String(req.params.token);
       if (!token || token.length < 16) return res.status(400).json({ error: "Invalid token" });
       const { getReflectionByToken } = await import("./arya/reflection-share");
       const data = await getReflectionByToken(token);
@@ -6046,8 +6081,7 @@ Be honest. Be brief. No padding. Write like someone who was present in the room.
   app.post("/api/admin/mark-founding-members", requireAdmin, async (req: Request, res: Response) => {
     try {
       const { sendPushToUser } = await import("./arya/reminder-scheduler") as any;
-      const launchDate = req.body.launchDate ? new Date(req.body.launchDate) : new Date("2026-06-16");
-      const result = await markFoundingMembers(sendPushToUser, launchDate);
+      const result = await markFoundingMembers(sendPushToUser);
       res.json({ success: true, ...result });
     } catch (err: any) {
       console.error("[ADMIN] mark-founding-members error:", err.message);

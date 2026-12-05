@@ -1,6 +1,8 @@
 import { build as esbuild } from "esbuild";
 import { build as viteBuild } from "vite";
-import { rm, readFile } from "fs/promises";
+import { rm, readFile, writeFile } from "fs/promises";
+import path from "path";
+import { pathToFileURL } from "url";
 
 // server deps to bundle to reduce openat(2) syscalls
 // which helps cold start times
@@ -37,6 +39,26 @@ async function buildAll() {
 
   console.log("building client...");
   await viteBuild();
+
+  console.log("pre-rendering public pages for search engines...");
+  const ssrOutDir = path.resolve("dist", ".seo-ssr");
+  await viteBuild({
+    build: {
+      ssr: path.resolve("client", "src", "seo", "static-pages.tsx"),
+      outDir: ssrOutDir,
+      emptyOutDir: true,
+      rollupOptions: { output: { entryFileNames: "static-pages.mjs" } },
+    },
+    logLevel: "warn",
+  });
+  const ssrModule = await import(pathToFileURL(path.join(ssrOutDir, "static-pages.mjs")).href);
+  const staticPages: Record<string, string> = ssrModule.renderAllStaticPages();
+  for (const [pagePath, html] of Object.entries(staticPages)) {
+    if (!html || html.length < 200) throw new Error(`Static render for ${pagePath} is empty`);
+  }
+  await writeFile(path.resolve("dist", "seo-static-pages.json"), JSON.stringify(staticPages));
+  await rm(ssrOutDir, { recursive: true, force: true });
+  console.log(`pre-rendered ${Object.keys(staticPages).length} public pages`);
 
   console.log("building server...");
   const pkg = JSON.parse(await readFile("package.json", "utf-8"));

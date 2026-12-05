@@ -64,6 +64,7 @@ import BottomNav from "@/components/BottomNav";
 import LanguageSettingsPage from "@/pages/LanguageSettingsPage";
 import LocalizationDemoPage from "@/pages/LocalizationDemoPage";
 import LanguageRoadmapPage from "@/pages/LanguageRoadmapPage";
+import { usePageMeta } from "@/seo/use-page-meta";
 
 function OnboardingGuard({ children }: { children: React.ReactNode }) {
   const { user, isLoading, refreshUser } = useUserAuth();
@@ -131,6 +132,7 @@ function UniversalBottomNav() {
 function Router() {
   const { isAdmin, isLoading } = useAdminAuth();
   const [location] = useLocation();
+  usePageMeta(location);
 
   if (isLoading) {
     return (

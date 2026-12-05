@@ -5,3 +5,7 @@ server/public
 vite.config.ts.*
 *.tar.gz
 /generated-artifacts/
+# Secrets and data dumps — never commit
+*.dump
+attached_assets/rzp-key_*.csv
+.env

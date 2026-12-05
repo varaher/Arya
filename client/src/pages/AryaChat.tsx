@@ -4220,8 +4220,12 @@ export default function AryaChat() {
       const headers: Record<string, string> = {};
       if (token) headers["x-user-token"] = token;
       const res = await fetch("/api/arya/conversations", { headers });
-      return res.json();
+      // Conversations need a signed-in user; signed-out visitors simply have none.
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data) ? data : [];
     },
+    enabled: !!token,
   });
 
   const { data: conversationData } = useQuery<{ messages: Message[]; mode?: string; rehearsalPersona?: string }>({
@@ -4231,7 +4235,9 @@ export default function AryaChat() {
       const headers: Record<string, string> = {};
       if (token) headers["x-user-token"] = token;
       const res = await fetch(`/api/arya/conversations/${activeConversation}`, { headers });
-      return res.json();
+      if (!res.ok) return { messages: [] };
+      const data = await res.json();
+      return { ...data, messages: Array.isArray(data?.messages) ? data.messages : [] };
     },
     enabled: !!activeConversation,
   });

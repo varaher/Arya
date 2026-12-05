@@ -237,8 +237,8 @@ export async function createCalendarEvent(
       title: evt.summary || title,
       start: evt.start?.dateTime || "",
       end: evt.end?.dateTime || "",
-      location: evt.location,
-      description: evt.description,
+      location: evt.location ?? undefined,
+      description: evt.description ?? undefined,
       isAllDay: false,
       link: evt.htmlLink || undefined,
     };

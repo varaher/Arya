@@ -1,11 +1,13 @@
 ---
 name: Wisdom Knowledge Architecture
-description: How ARYA's ancient wisdom system works — DB schema, 3 new services, wiring into chat-engine and drishya. Sources never shown to users.
+description: How ARYA's ancient wisdom system works — DB schema, 3 services, wiring into chat-engine and drishya. Sources stay internal in ordinary coaching; cited only when a user directly asks.
 ---
 
-## The rule
-"The wisdom is the ingredient. ARYA is the dish. Users taste the dish. They never see the recipe."
-Sources (Gita, Thirukkural, Kabir, etc.) are NEVER shown to users anywhere — not in tooltips, headers, footers, UI labels, or anywhere else. They exist only as internal backend data.
+## The rule (matches replit.md core backend principle)
+"In ordinary coaching, the wisdom is the ingredient and ARYA is the dish. When asked about a source, answer accurately and cite verified passages."
+- Ordinary coaching: sources (Gita, Thirukkural, Kabir, etc.) stay internal — not in replies, tooltips, headers, UI labels or navigation, and never used as authority or decoration.
+- When a user directly asks about scripture or a specific source: answer accurately and cite only verified passages and references.
+**Why:** an earlier "never shown anywhere" wording conflicted with replit.md; replit.md is the source of truth.
 
 ## New DB columns on arya_knowledge
 situation_tags (text[], GIN indexed), emotional_tags (text[], GIN indexed), arya_principle (text — the wisdom in plain English), arya_story_seed (text — Drishya's story skeleton), rasa (varchar 20), guna_relevance (text[]), language_variants (jsonb — {hi, ta, ml} variants of arya_principle), confidence_level (varchar 20, default 'high'), reviewed (boolean, default false), tradition (varchar 100), source_text (text), source_name (varchar 500).
@@ -23,5 +25,6 @@ Block inserted BEFORE detectedLang declaration (uses `earlyLang` not `detectedLa
 ## Wiring in drishya.ts
 `wisdomSeedHint` built from `classifySituation` → `retrieveRelevantWisdom` → `storySeed`. Injected into the user message (alongside stateHint) as [INVISIBLE STORY SKELETON...] block. GPT-4o uses it as invisible architecture. Story contains no source names or known text characters.
 
-## Wisdom seeds (24 records, reviewed=true)
+## Wisdom seeds (24 records)
+Marked reviewed=true at seeding, but no named reviewer exists yet (reviewed_by / last_reviewed are empty) — treat as needing human review.
 Traditions: Thirukkural (4), Bhagavad Gita (4), Kabir (3), Yoga Sutras (2), Panchatantra (3), Ramayana (2), Mahabharata (2), Upanishads (2), Arthashastra (2). All have situation_tags, emotional_tags, arya_principle, arya_story_seed, rasa, guna_relevance, language_variants (hi + ta + ml where applicable).

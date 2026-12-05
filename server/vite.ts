@@ -5,6 +5,7 @@ import viteConfig from "../vite.config";
 import fs from "fs";
 import path from "path";
 import { nanoid } from "nanoid";
+import { sendAppHtml } from "./seo";
 
 const viteLogger = createLogger();
 
@@ -49,7 +50,12 @@ export async function setupVite(server: Server, app: Express) {
         `src="/src/main.tsx?v=${nanoid()}"`,
       );
       const page = await vite.transformIndexHtml(url, template);
-      res.status(200).set({ "Content-Type": "text/html" }).end(page);
+      // Same SEO handling as production: per-page head tags, static public
+      // content, noindex for app screens and a real 404 for unknown pages.
+      await sendAppHtml(req, res, page, async (pagePath) => {
+        const mod = await vite.ssrLoadModule("/src/seo/static-pages.tsx");
+        return mod.renderStaticPage(pagePath);
+      });
     } catch (e) {
       vite.ssrFixStacktrace(e as Error);
       next(e);

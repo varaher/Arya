@@ -50,6 +50,8 @@ export const aryaKnowledge = pgTable("arya_knowledge", {
   languageVariants: jsonb("language_variants"),
   confidenceLevel: varchar("confidence_level", { length: 20 }).default("high"),
   reviewed: boolean("reviewed").default(false),
+  reviewedBy: varchar("reviewed_by", { length: 255 }),
+  lastReviewed: timestamp("last_reviewed"),
   tradition: varchar("tradition", { length: 100 }),
   sourceText: text("source_text"),
   sourceName: varchar("source_name", { length: 500 }),

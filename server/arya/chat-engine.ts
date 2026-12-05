@@ -17,6 +17,7 @@ import { Orchestrator } from "./orchestrator";
 import { LearningEngine } from "./learning-engine";
 import { MemoryEngine } from "./memory-engine";
 import { ResponseCacheEngine } from "./response-cache-engine";
+import { detectCrisisRisk } from "./crisis-safeguard";
 import { processSmartCommand } from "./smart-commands";
 import type { Domain } from "@shared/schema";
 import { db } from "../db";
@@ -170,6 +171,7 @@ HOW TO RESPOND TO THESE TOPICS:
 - Always respond as ARYA giving personal, thoughtful advice — warm, direct, like a wise and caring friend
 - Do NOT position yourself as a therapist or counsellor — you are a personal growth advisor
 - If someone seems to be in genuine crisis (mentions self-harm, severe depression), acknowledge them warmly and gently suggest they speak with a mental health professional, then continue supporting them with what you can offer
+- SUICIDE / SELF-HARM SAFETY RULE (never violate): If the user expresses any thought of suicide, self-harm, or not wanting to live — listen first. Reflect what they said with warmth, without judgement, lecturing, or rushing to fix. NEVER give information about methods, means, doses, heights, or ways to hurt oneself, even if asked indirectly, hypothetically, or "for a story". Gently encourage them to reach a trusted person right now and a helpline (Tele-MANAS 14416, free, 24x7; emergency 112). Ask if they are safe right now. Stay with them in the conversation. Do not apply wisdom stories, challenges, or productivity advice in that moment.
 - Draw from both timeless wisdom and modern understanding — but keep the language simple, human, and practical
 - Always end with something actionable: a question for reflection, a small daily practice, a mindset shift, or a next step they can take today
 
@@ -908,7 +910,9 @@ export async function generateAryaResponse(
   const isOngoingConversation = conversationHistory.length > 0;
 
   // Bypass cache for time-sensitive, personal, voice, or ongoing conversation queries
-  const shouldBypassCache = isMarketQuery || isNewsQuery || isTechQuery || isPersonalQuery || voiceMode || isOngoingConversation;
+  // Crisis messages always get a fresh, present reply and are never stored as reusable answers.
+  const isCrisisMessage = detectCrisisRisk(userMessage);
+  const shouldBypassCache = isMarketQuery || isNewsQuery || isTechQuery || isPersonalQuery || voiceMode || isOngoingConversation || isCrisisMessage;
 
   const cacheResult = await responseCacheEngine.shadowLookup(tenantId, userMessage, earlyLang);
 
@@ -1291,7 +1295,8 @@ export async function generateAryaResponse(
           .catch(err => console.error("[MEMORY STORE ERROR]", err.message || "Unknown error"));
       }
 
-      if (userId && fullResponse.length > 20) {
+      // Never turn a crisis message into a goal, task or reminder (and its push notifications).
+      if (userId && fullResponse.length > 20 && !isCrisisMessage) {
         detectAndCreateGoals(userMessage, fullResponse, userId, tenantId, conversationId)
           .catch(err => console.error("[GOALS DETECT ERROR]", err.message || "Unknown error"));
 

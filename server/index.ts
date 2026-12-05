@@ -2,6 +2,7 @@ import express, { type Request, Response, NextFunction } from "express";
 import cors from "cors";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
+import { registerSeoRoutes } from "./seo";
 import { createServer } from "http";
 import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import { initVapidKeys, startReminderScheduler } from "./arya/reminder-scheduler";
@@ -178,6 +179,7 @@ async function runStartupPaymentReconciliation() {
   await initVapidKeys();
   startReminderScheduler();
   await runStartupPaymentReconciliation();
+  registerSeoRoutes(app);
   await registerRoutes(httpServer, app);
 
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {

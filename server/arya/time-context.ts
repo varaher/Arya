@@ -485,3 +485,25 @@ export function buildTimeContext(
     },
   };
 }
+
+// ── INDIA DAY BOUNDARIES ─────────────────────────────────────────────────────
+// India has a fixed UTC+5:30 offset (no daylight saving), so "today" for an
+// Indian user is computed by shifting into IST, flooring to midnight, and
+// shifting back. Servers run in UTC, so never use setHours(0,0,0,0) for this.
+
+export const IST_OFFSET_MS = 330 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Start/end (as UTC Date objects) of an IST calendar day. offsetDays=1 → tomorrow. */
+export function istDayBounds(date: Date = new Date(), offsetDays = 0): { start: Date; end: Date } {
+  const shifted = date.getTime() + IST_OFFSET_MS;
+  const istMidnight = Math.floor(shifted / DAY_MS) * DAY_MS + offsetDays * DAY_MS;
+  const start = new Date(istMidnight - IST_OFFSET_MS);
+  return { start, end: new Date(start.getTime() + DAY_MS - 1) };
+}
+
+/** Hour (0-23) and day of week (0=Sun) in IST. */
+export function istClock(date: Date = new Date()): { hour: number; dayOfWeek: number } {
+  const d = new Date(date.getTime() + IST_OFFSET_MS);
+  return { hour: d.getUTCHours(), dayOfWeek: d.getUTCDay() };
+}

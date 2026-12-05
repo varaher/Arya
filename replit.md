@@ -2,7 +2,7 @@
 
 ## Overview
 
-ARYA (Augmented Reasoning & Yielding Awareness) is a multi-tenant personal AI assistant platform designed for the VARAH Group. It serves as "Your Personal Thinking & Growth Assistant," focusing on helping users think clearly, set goals, stay disciplined, reflect daily, and grow spiritually and professionally. ARYA integrates Bharatiya (Indian/Hindu) civilizational perspectives and supports voice interaction in 11 Indian languages via Sarvam AI. It also underpins future products like ERmate (clinical documentation copilot) and ErPrana (patient monitoring).
+ARYA (Augmented Reasoning & Yielding Awareness) is a multi-tenant personal AI assistant platform designed for the VARAH Group. It serves as "Your Personal Thinking & Growth Assistant," focusing on helping users think clearly, set goals, stay disciplined, reflect daily, and grow spiritually and professionally. ARYA integrates Bharatiya (Indian/Hindu) civilizational perspectives and supports voice interaction in 11 Indian languages via Sarvam AI. ERmate (clinical documentation copilot), ErPrana (patient monitoring), the medical engine and the `arya-core/` folder are **LEGACY** — the code is kept (admin-only pages), but they are not part of the ARYA consumer product and should not be extended.
 
 ## User Preferences
 
@@ -14,6 +14,18 @@ During ordinary coaching, philosopher names and source texts stay hidden; they s
 **Core backend principle (never violate):**
 > "In ordinary coaching, the wisdom is the ingredient and ARYA is the dish. When asked about a source, answer accurately and cite verified passages."
 > Be present before challenging. Choose helpful honesty over approval, and sit beside the user rather than above them.
+
+**SECURITY RULES (never violate):**
+1. The user id always comes from the verified session (`requireUser` → `req.userId`), never from the URL, query string, request body, or a `tenant_id` parameter. No "varah"/"default" fallbacks for user data.
+2. Every route that reads or changes user data uses `requireUser` (accepts `x-user-token` or `Authorization: Bearer`). `optionalUser` is only for routes that return public data.
+3. Every read/update/delete of a single record filters by both the record id **and** the session user id; a record owned by someone else returns 404, never 200.
+4. Admin data and tools use `requireAdmin`. Admin login is rate-limited (5 per 15 min); the whole API is rate-limited per IP.
+5. Public links (shared reflections, cards, notification actions, Calendar OAuth `state`) use signed, expiring tokens — never a raw user id.
+6. Webhooks (Razorpay) are rejected when the secret is missing or the signature is bad; compare signatures with `timingSafeEqual`.
+7. Request bodies are capped at 1 MB; only upload/voice routes allow 50 MB.
+8. Never commit secrets, `.env`, payment key files, or database dumps (`*.dump`) — they are in `.gitignore`. Treat the GitHub repo as if it were public.
+9. Never log message text, document content, or health data. Safety events log only a flag and a timestamp.
+10. Before the LLM call in chat, voice and rehearsal, `server/arya/crisis-safeguard.ts` checks for suicide/self-harm intent (EN, HI, ML, TA, TE, KN + transliterations). On a match ARYA still replies warmly, and a fixed Tele-MANAS 14416 / 112 support block is always appended in the user's language. Tests: `npx tsx --test server/arya/crisis-safeguard.test.ts`.
 
 ## System Architecture
 
@@ -33,7 +45,7 @@ The project is structured as a monorepo with a React frontend, an Express backen
     -   `/privacy`, `/terms` — Legal pages
     -   `/community` — Community challenges and posts
     -   `/reflection/:token` — Shared weekly reflection (public)
-    -   Admin-only: `/dashboard`, `/orchestrator`, `/knowledge`, `/ermate`, `/erprana`, `/self-learning`, `/neural-link`, `/api-playground`, `/developer`, `/user-analytics`
+    -   Admin-only: `/dashboard`, `/orchestrator`, `/knowledge`, `/ermate` (LEGACY), `/erprana` (LEGACY), `/self-learning`, `/neural-link`, `/api-playground`, `/developer`, `/user-analytics`
 -   **User Authentication:** Name/email/phone/password signup, JWT-like session tokens (30-day TTL) stored in localStorage. Google OAuth also supported.
 -   **Admin Authentication:** Password-based, in-memory session tokens.
 -   **Notifications:** Bell icon for unread count and list of notifications. In-app alarm overlay for time-sensitive alarms (distinct from regular reminders).
@@ -52,19 +64,21 @@ The project is structured as a monorepo with a React frontend, an Express backen
 -   **Core AI Components:**
     -   **Orchestrator** (`orchestrator.ts`): Routes queries to knowledge domains based on intent and context.
     -   **Knowledge Retriever** (`knowledge-retriever.ts`): Fetches knowledge units from PostgreSQL with RAG.
-    -   **Medical Engine** (`medical-engine.ts`): Deterministic NLP parsing for clinical transcripts.
+    -   **Medical Engine** (`medical-engine.ts`): **LEGACY** — deterministic NLP parsing for clinical transcripts, from the ERmate/ErPrana work. Kept in code, not part of the ARYA consumer product.
     -   **Self-Learning Engine** (`learning-engine.ts`): Identifies knowledge gaps, auto-generates drafts.
     -   **Neural Link Engine** (`neural-link-engine.ts`): Discovers cross-domain connections for insights.
     -   **Smart Commands** (`smart-commands.ts`): Instant local commands without LLM API calls ("Alexa Mode").
-    -   **Goal Detection in Chat:** Detects goal-setting intent post-response via pattern matching and GPT-4o-mini, auto-creating structured goals.
+    -   **Goal Detection in Chat:** Detects goal-setting intent post-response via pattern matching and GPT-4.1-mini, auto-creating structured goals.
     -   **Memory Engine** (`memory-engine.ts`): Persistent user memory, cross-session context. Extracted memories capped at 150 characters; recall pulls up to 100 recent memories, scores relevance, surfaces top 20 (top 10 injected into chat-engine system prompt).
     -   **Patterns Engine** (`patterns-engine.ts`): Detects behavioral patterns over time.
     -   **Silence Detection** (`silence-detection.ts`): Detects inactivity and sends re-engagement nudges.
     -   **Response Cache Engine** (`response-cache-engine.ts`): Golden response caching, similarity matching, shadow-mode lookup to reduce LLM dependency.
 -   **Chat context window:** `chat-engine.ts` sends only the **last 20 messages** of a conversation to the LLM as working context (keeps prompts fast/cheap). Full message history itself is never truncated — every message is stored permanently and fetched with no limit when a conversation is opened; there is no automatic deletion or retention cutoff (only manual delete or the Right to Forget tool removes data).
--   **Indian Legal Knowledge:** 13 knowledge records in `arya_knowledge` — BNS 2023, BNSS 2023, consumer rights, RTI Act, labour law, property law, family law, cyber law, banking rights, traffic law, women's safety, fundamental rights, and a Hindi-language rights summary. ARYA system prompt in `chat-engine.ts` includes an INDIAN LEGAL KNOWLEDGE RULE instructing the model to draw from these records.
+-   **Indian Legal Knowledge:** ⚠ **Needs review** — none of the 13 records is marked reviewed. 13 knowledge records in `arya_knowledge` — BNS 2023, BNSS 2023, consumer rights, RTI Act, labour law, property law, family law, cyber law, banking rights, traffic law, women's safety, fundamental rights, and a Hindi-language rights summary. ARYA system prompt in `chat-engine.ts` includes an INDIAN LEGAL KNOWLEDGE RULE instructing the model to draw from these records.
 -   **Indian Classical Arts & Music Knowledge:** `arya_knowledge` (domain `sanskrit`) includes the two most authoritative ancient Indian treatises on music/performing arts: Natyashastra (Bharata Muni, ~200 BCE–200 CE — the foundational integrated-arts text covering drama, dance, and music together; source of Rasa/Navarasa theory, Sapta Swara, Grama-Murchana, and the Tala/instrument classification systems) and Sangita Ratnakara (Sharngadeva, 13th century — the definitive purely music-focused treatise on swara, 264 ragas, 120 talas, and Prabandha song-structure; common ancestor of both Hindustani and Carnatic classical traditions). Seeded via `server/seed-music-shastras.ts`.
 -   **Upanishad Study Guide:** 19 searchable `arya_knowledge` records in the `sanskrit` domain cover the 13 principal Upanishads, cross-cutting concepts, glossary, teachers, and safe-use notes. They are marked unreviewed with medium confidence because the supplied guide says its summaries and verse references need verification; do not repeat exact verse text or references as verified until checked. Source names remain internal in ordinary coaching; direct scripture questions may cite verified passages.
+
+-   **Knowledge review tracking:** `arya_knowledge` has `reviewed` (boolean), `reviewed_by` and `last_reviewed` (nullable). The 13 legal records and the 24 wisdom seeds still need a named human reviewer; until then treat them as unverified and do not quote them as authoritative.
 
 #### Niti — Business Mind
 -   **Niti — Business Mind** (`niti.ts`, `market-lens.ts`): Dark-premium PWA at `/niti` with two modes on the home screen, toggled by a tab bar:
@@ -114,9 +128,9 @@ The project is structured as a monorepo with a React frontend, an Express backen
 -   **Right to Forget / Privacy Control** (`forget-me-service.ts`): DPDP Act 2023 compliance. Three deletion paths — selective (by category), period (date range), full reset. All operations logged to `arya_deletion_audit` (records THAT a deletion happened, never WHAT). Routes: `GET /api/user/data-summary`, `DELETE /api/user/forget/selective`, `/period`, `/all`.
 
 #### Billing, Usage & Infra
--   **Billing / Subscriptions:** `client/src/pages/PricingPage.tsx` (full page at `/pricing`) and `client/src/components/PricingModal.tsx` (in-app modal). Both support Razorpay checkout (India, INR) via `POST /api/subscription/create` + `POST /api/subscription/verify`. International (USD) buttons are visually disabled ("Coming soon"). Plans: Free · Core (₹249) · Pro (₹499) · Elite (₹999). Annual toggle shows 2-months-free pricing. Exit-intent nudge fires when user taps back arrow. Voice minutes: Free=0, Core=150/mo, Pro=500/mo, Elite=unlimited. Razorpay secrets (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_PLAN_ID_CORE`, `RAZORPAY_PLAN_ID_PRO`, `RAZORPAY_WEBHOOK_SECRET`) not yet configured — billing UI is ready but live payments will activate once secrets are added.
+-   **Billing / Subscriptions:** `client/src/pages/PricingPage.tsx` (full page at `/pricing`) and `client/src/components/PricingModal.tsx` (in-app modal). Both support Razorpay checkout (India, INR) via `POST /api/subscription/create` + `POST /api/subscription/verify`. International (USD) buttons are visually disabled ("Coming soon"). Plans: Free · Core (₹249) · Pro (₹499) · Elite (₹999). Annual toggle shows 2-months-free pricing. Exit-intent nudge fires when user taps back arrow. Voice minutes: Free=0, Core=150/mo, Pro=500/mo, Elite=unlimited. Razorpay is **live** (live key mode). Configured in the development environment: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_PLAN_ID_CORE`, `RAZORPAY_PLAN_ID_PRO`, `RAZORPAY_PLAN_ID_ELITE`, `RAZORPAY_WEBHOOK_SECRET` (plus `*_ANNUAL` plan ids read by the code). The live site reports annual plan ids for Core, Pro and Elite; confirm the monthly Elite plan id in the production secrets before selling Elite monthly. The Razorpay key CSV was committed to the public GitHub repo in the past — the key secret must be rotated.
 -   **Usage & Cost Management:** Granular usage tracking, daily cost estimation, rate limiting, cost cap enforcement (`usage-budget.ts`). Beta mode with invite-only access and user caps (`beta-guard.ts`).
--   **Multi-Tenancy:** `tenant_id` and validation middleware throughout.
+-   **Multi-Tenancy:** `tenant_id` columns exist on many tables, but for user data the tenant is the session user — never a `tenant_id` from the request (see SECURITY RULES).
 -   **Server Stability:** `process.on('uncaughtException')` and `process.on('unhandledRejection')` handlers in `server/index.ts` log errors and keep the process alive instead of crashing.
 -   **Token Limits** (`chat-engine.ts` `getMaxTokens`): Professional query keywords (nabh, format, template, indicator, kpi, protocol, checklist, etc.) trigger 4096-token ceiling. COMPREHENSIVE RESPONSE RULE + YOUNG USER SAFETY RULE in system prompt.
 
@@ -153,14 +167,27 @@ Key tables:
 -   `arya_subscriptions` — Razorpay subscription records (userId, plan, razorpaySubscriptionId, status, etc.)
 -   `arya_response_cache`, `arya_usage_budget`, `arya_api_keys`, `arya_voice_sessions`, `arya_voice_quality_log`, etc.
 
+### Feature Areas (short reference)
+
+-   **KAAL (Vedic lens):** Rashi/nakshatra/dasha profile on `arya_users`; `/api/user/vedic-lens`, `/api/user/vedic-briefing` (login required). Multilingual text via the language patch (see below).
+-   **Drishya (stories):** Story generation streamed over SSE from `/api/drishya/story` (login required); saved stories in `arya_drishya_stories`, owner-scoped. See `.agents/memory/drishya-architecture.md`.
+-   **Prana (health coaching):** Health profile (height, weight, sex, activity level) on `arya_users`, readings in `arya_health_readings`, coach over SSE. See `.agents/memory/prana-health-profile.md`.
+-   **Wisdom pipeline:** situation classifier → wisdom retriever → wisdom translator (all `gpt-4.1-mini`), wired into chat-engine and Drishya. Follows the core backend principle: sources stay internal during ordinary coaching; when a user directly asks about a source, answer accurately and cite only verified passages. See `.agents/memory/wisdom-architecture.md`.
+-   **45-day trial budget:** Taper-up daily volume during the trial, separate from feature access (`getEffectivePlan`). See `.agents/memory/trial-budget.md`.
+-   **Document chat:** Extracted upload text is stored as hidden `document_context` messages, never returned to the client, and every history entry point checks ownership. See `.agents/memory/private-document-chat-context.md`.
+-   **Language patches (KAAL/Niti/Drishya):** Server utilities plus client constants for multilingual output. See `.agents/memory/language-patch-architecture.md`.
+-   **Founding members:** Users who signed up on or before 25 June 2026 keep Core at ₹179/month (`server/arya/founding-members.ts`, admin backfill route `/api/admin/mark-founding-members`).
+-   **Context builder (`server/arya/context-builder.ts`):** One parallel query set that assembles a user's goals, mood, health, KAAL, Niti, calendar, voice notes, memory and reminders for every section. All "today/tomorrow" boundaries and time-of-day flags use **India time (Asia/Kolkata)** via `istDayBounds` / `istClock` in `server/arya/time-context.ts` — never `setHours(0,0,0,0)` on the UTC server clock.
+-   **Mobile push actions:** Notification buttons use short-lived signed tokens. See `.agents/memory/mobile-push-action-authorization.md`.
+
 ## External Dependencies
 
 -   **PostgreSQL:** Primary database.
 -   **Sarvam.ai** (`SARVAM_API_KEY`): Indian language STT (`saarika:v2.5`), TTS (`bulbul:v2`), and translation (`mayura:v1`) for 11 languages.
--   **OpenAI (via Replit AI Integrations):** LLM capabilities — gpt-4o for vision/analysis, gpt-4o-mini for goal detection and summaries. Also used as STT fallback (Whisper) and TTS fallback (nova voice). Accessed via `process.env.AI_INTEGRATIONS_OPENAI_API_KEY` and `AI_INTEGRATIONS_OPENAI_BASE_URL`.
+-   **OpenAI (via Replit AI Integrations):** Models as used in code — main chat: `gpt-4.1-mini` (`gpt-5.2` in deep-thinking mode); wisdom pipeline (situation classifier, wisdom translator), goal detection and daily quote: `gpt-4.1-mini`; scan/vision, Drishya stories, Niti sessions and decision records: `gpt-4o`; summaries, voice-note extraction and other background jobs: `gpt-4o-mini`. Also used as STT fallback (Whisper) and TTS fallback (nova voice). Accessed via `process.env.AI_INTEGRATIONS_OPENAI_API_KEY` and `AI_INTEGRATIONS_OPENAI_BASE_URL`.
 -   **Google OAuth** (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`): User login + Calendar access.
 -   **Framer Motion:** Animated transitions throughout — page transitions, panel slide-in/out, modals, chat messages, welcome screen staggered reveal, user menu dropdown, mobile sidebar overlay.
--   **Razorpay** (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_PLAN_ID_CORE`, `RAZORPAY_PLAN_ID_PRO`, `RAZORPAY_WEBHOOK_SECRET`): Subscription billing for Core and Pro plans. UI and backend routes are fully built — secrets not yet configured so live payments are not yet active.
+-   **Razorpay**: Live subscription billing for Core, Pro and Elite (see Billing above for which secrets are set). Webhook at `/api/subscription/webhook` and `/api/webhook/razorpay`, signature required.
 -   **remark-gfm:** GitHub-flavored Markdown rendering in chat (tables, strikethrough, task lists).
 
 ## Key Files
