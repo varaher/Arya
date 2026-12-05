@@ -2056,7 +2056,7 @@ export async function registerRoutes(
 
   // ── Right to Forget (DPDP Act 2023) ─────────────────────────────────────────
 
-  app.get("/api/user/data-summary", optionalUser, async (req: Request, res: Response) => {
+  app.get("/api/user/data-summary", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Unauthorized" });
@@ -2067,7 +2067,7 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/user/forget/selective", optionalUser, async (req: Request, res: Response) => {
+  app.delete("/api/user/forget/selective", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Unauthorized" });
@@ -2082,7 +2082,7 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/user/forget/period", optionalUser, async (req: Request, res: Response) => {
+  app.delete("/api/user/forget/period", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Unauthorized" });
@@ -2097,7 +2097,7 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/user/forget/all", optionalUser, async (req: Request, res: Response) => {
+  app.delete("/api/user/forget/all", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Unauthorized" });
@@ -2110,7 +2110,7 @@ export async function registerRoutes(
 
   // ── Vedic Lens ────────────────────────────────────────────────────────────────
 
-  app.post("/api/user/vedic-lens", optionalUser, async (req: Request, res: Response) => {
+  app.post("/api/user/vedic-lens", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Login required" });
@@ -2149,7 +2149,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/user/vedic-lens", optionalUser, async (req: Request, res: Response) => {
+  app.get("/api/user/vedic-lens", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Login required" });
@@ -2171,7 +2171,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/user/vedic-briefing", optionalUser, async (req: Request, res: Response) => {
+  app.get("/api/user/vedic-briefing", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Login required" });
@@ -4550,18 +4550,6 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
     }
   });
 
-  app.get("/api/arya/cache/quality-report", async (req: Request, res: Response) => {
-    try {
-      const tenantId = (req.query.tenant_id as string) || 'varah';
-      const report = await getCacheQualityReport(tenantId);
-      const golden  = report.filter(r => r.status === "golden").length;
-      const neutral = report.filter(r => r.status === "neutral").length;
-      const flagged = report.filter(r => r.status === "flagged").length;
-      res.json({ total: report.length, golden, neutral, flagged, entries: report });
-    } catch (error: any) {
-      res.status(500).json({ error: "Something went wrong. Please try again." });
-    }
-  });
 
   // Insights API
   app.get("/api/arya/insights", requireUser, async (req: Request, res: Response) => {
@@ -5382,7 +5370,7 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
   // NITI — THE WISDOM COUNCIL
   // ─────────────────────────────────────────────────────────
 
-  app.get("/api/niti/profile", optionalUser, async (req: Request, res: Response) => {
+  app.get("/api/niti/profile", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.json({ nitiEnabled: false });
@@ -5400,7 +5388,7 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
     }
   });
 
-  app.post("/api/niti/setup", optionalUser, async (req: Request, res: Response) => {
+  app.post("/api/niti/setup", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Not authenticated" });
@@ -5419,7 +5407,7 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
     }
   });
 
-  app.post("/api/niti/sessions", optionalUser, async (req: Request, res: Response) => {
+  app.post("/api/niti/sessions", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Not authenticated" });
@@ -5433,11 +5421,11 @@ Respond ONLY with valid JSON: {"quote": "..."}`;
     }
   });
 
-  app.post("/api/niti/sessions/:id/record", optionalUser, async (req: Request, res: Response) => {
+  app.post("/api/niti/sessions/:id/record", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Not authenticated" });
-      const sessionId = parseInt(req.params.id);
+      const sessionId = parseInt(String(req.params.id), 10);
       if (isNaN(sessionId)) return res.status(400).json({ error: "Invalid session id" });
 
       const [session] = await db.select().from(aryaNitiSessions)
@@ -5507,23 +5495,25 @@ Be honest. Be brief. No padding. Write like someone who was present in the room.
     }
   });
 
-  app.patch("/api/niti/sessions/:id/decision", optionalUser, async (req: Request, res: Response) => {
+  app.patch("/api/niti/sessions/:id/decision", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Not authenticated" });
-      const sessionId = parseInt(req.params.id);
+      const sessionId = parseInt(String(req.params.id), 10);
       if (isNaN(sessionId)) return res.status(400).json({ error: "Invalid session id" });
       const { userDecision } = req.body;
-      await db.update(aryaNitiSessions)
+      const [updated] = await db.update(aryaNitiSessions)
         .set({ userDecision: userDecision ?? null })
-        .where(and(eq(aryaNitiSessions.id, sessionId), eq(aryaNitiSessions.userId, userId)));
+        .where(and(eq(aryaNitiSessions.id, sessionId), eq(aryaNitiSessions.userId, userId)))
+        .returning({ id: aryaNitiSessions.id });
+      if (!updated) return res.status(404).json({ error: "Session not found" });
       res.json({ ok: true });
     } catch (err: any) {
       res.status(500).json({ error: "Failed to save decision" });
     }
   });
 
-  app.get("/api/niti/sessions", optionalUser, async (req: Request, res: Response) => {
+  app.get("/api/niti/sessions", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.json([]);
@@ -5537,11 +5527,11 @@ Be honest. Be brief. No padding. Write like someone who was present in the room.
     }
   });
 
-  app.get("/api/niti/sessions/:id/messages", optionalUser, async (req: Request, res: Response) => {
+  app.get("/api/niti/sessions/:id/messages", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Not authenticated" });
-      const sessionId = parseInt(req.params.id);
+      const sessionId = parseInt(String(req.params.id), 10);
       if (isNaN(sessionId)) return res.status(400).json({ error: "Invalid session id" });
       const [session] = await db.select().from(aryaNitiSessions)
         .where(and(eq(aryaNitiSessions.id, sessionId), eq(aryaNitiSessions.userId, userId)))
@@ -5556,11 +5546,11 @@ Be honest. Be brief. No padding. Write like someone who was present in the room.
     }
   });
 
-  app.post("/api/niti/sessions/:id/message", optionalUser, async (req: Request, res: Response) => {
+  app.post("/api/niti/sessions/:id/message", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Not authenticated" });
-      const sessionId = parseInt(req.params.id);
+      const sessionId = parseInt(String(req.params.id), 10);
       if (isNaN(sessionId)) return res.status(400).json({ error: "Invalid session id" });
       const { content } = req.body;
       if (!content?.trim()) return res.status(400).json({ error: "content required" });
@@ -5596,7 +5586,7 @@ Be honest. Be brief. No padding. Write like someone who was present in the room.
     }
   });
 
-  app.post("/api/niti/market/ask", optionalUser, async (req: Request, res: Response) => {
+  app.post("/api/niti/market/ask", requireUser, async (req: Request, res: Response) => {
     try {
       const { topic, businessType, businessChallenge } = req.body;
       if (!topic?.trim()) return res.status(400).json({ error: "topic required" });
@@ -5610,7 +5600,7 @@ Be honest. Be brief. No padding. Write like someone who was present in the room.
   });
 
   // ── Portfolio Holdings ─────────────────────────────────────
-  app.get("/api/niti/portfolio", optionalUser, async (req: Request, res: Response) => {
+  app.get("/api/niti/portfolio", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.json([]);
@@ -5623,7 +5613,7 @@ Be honest. Be brief. No padding. Write like someone who was present in the room.
     }
   });
 
-  app.post("/api/niti/portfolio", optionalUser, async (req: Request, res: Response) => {
+  app.post("/api/niti/portfolio", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Not authenticated" });
@@ -5645,14 +5635,16 @@ Be honest. Be brief. No padding. Write like someone who was present in the room.
     }
   });
 
-  app.delete("/api/niti/portfolio/:id", optionalUser, async (req: Request, res: Response) => {
+  app.delete("/api/niti/portfolio/:id", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Not authenticated" });
-      const holdingId = parseInt(req.params.id);
+      const holdingId = parseInt(String(req.params.id), 10);
       if (isNaN(holdingId)) return res.status(400).json({ error: "Invalid id" });
-      await db.delete(aryaPortfolioHoldings)
-        .where(and(eq(aryaPortfolioHoldings.id, holdingId), eq(aryaPortfolioHoldings.userId, userId)));
+      const [deleted] = await db.delete(aryaPortfolioHoldings)
+        .where(and(eq(aryaPortfolioHoldings.id, holdingId), eq(aryaPortfolioHoldings.userId, userId)))
+        .returning({ id: aryaPortfolioHoldings.id });
+      if (!deleted) return res.status(404).json({ error: "Holding not found" });
       res.json({ ok: true });
     } catch (err: any) {
       res.status(500).json({ error: "Failed to delete holding" });
@@ -5660,7 +5652,7 @@ Be honest. Be brief. No padding. Write like someone who was present in the room.
   });
 
   // ── Weekly Review ────────────────────────────────────────────────
-  app.get("/api/review/weekly", optionalUser, async (req: Request, res: Response) => {
+  app.get("/api/review/weekly", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Not authenticated" });
@@ -5673,7 +5665,7 @@ Be honest. Be brief. No padding. Write like someone who was present in the room.
     }
   });
 
-  app.post("/api/review/intention", optionalUser, async (req: Request, res: Response) => {
+  app.post("/api/review/intention", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Not authenticated" });
@@ -5687,7 +5679,7 @@ Be honest. Be brief. No padding. Write like someone who was present in the room.
     }
   });
 
-  app.post("/api/review/answer", optionalUser, async (req: Request, res: Response) => {
+  app.post("/api/review/answer", requireUser, async (req: Request, res: Response) => {
     try {
       const userId = (req as any).userId;
       if (!userId) return res.status(401).json({ error: "Not authenticated" });
@@ -5834,8 +5826,8 @@ Be honest. Be brief. No padding. Write like someone who was present in the room.
   // ============================================================
 
   // Generate a story (SSE streaming)
-  app.post("/api/drishya/story", optionalUser, async (req: Request, res: Response) => {
-    const userId = (req as any).userId as string | undefined;
+  app.post("/api/drishya/story", requireUser, async (req: Request, res: Response) => {
+    const userId = (req as any).userId as string;
     const { world, request: userRequest, language } = req.body as { world: string; request: string; language?: string };
     if (!userRequest?.trim()) return res.status(400).json({ error: "Request is required" });
     const validWorlds = ["night", "film", "everyday"];
@@ -5863,7 +5855,7 @@ Be honest. Be brief. No padding. Write like someone who was present in the room.
   // Save a story
   app.post("/api/drishya/stories/save", requireUser, async (req: Request, res: Response) => {
     const userId = (req as any).userId;
-    const tenantId = (req as any).tenantId || "varah";
+    const tenantId = userId;
     const { world, request: userRequest, story } = req.body as { world: string; request: string; story: string };
     if (!story?.trim() || !userRequest?.trim()) return res.status(400).json({ error: "Missing fields" });
     const validWorlds = ["night", "film", "everyday"];
@@ -5901,10 +5893,12 @@ Be honest. Be brief. No padding. Write like someone who was present in the room.
   // Delete a saved story
   app.delete("/api/drishya/stories/:id", requireUser, async (req: Request, res: Response) => {
     const userId = (req as any).userId;
-    const { id } = req.params;
+    const id = String(req.params.id);
     try {
-      await db.delete(aryaDrishyaStories)
-        .where(and(eq(aryaDrishyaStories.id, id), eq(aryaDrishyaStories.userId, userId)));
+      const [deleted] = await db.delete(aryaDrishyaStories)
+        .where(and(eq(aryaDrishyaStories.id, id), eq(aryaDrishyaStories.userId, userId)))
+        .returning({ id: aryaDrishyaStories.id });
+      if (!deleted) return res.status(404).json({ error: "Story not found" });
       res.json({ success: true });
     } catch (err: any) {
       console.error("[Drishya] Delete error:", err.message);
